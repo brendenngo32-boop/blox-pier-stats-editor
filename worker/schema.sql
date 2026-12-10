@@ -1,0 +1,13 @@
+-- Blox Pier Stats Editor storage (Cloudflare D1)
+CREATE TABLE IF NOT EXISTS kv (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  time TEXT NOT NULL,
+  user TEXT NOT NULL,
+  action TEXT NOT NULL,
+  data TEXT NOT NULL
+);

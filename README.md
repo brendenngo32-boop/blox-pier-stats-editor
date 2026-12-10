@@ -24,6 +24,32 @@ The key is stored only in `settings.local.json` in this folder. Don't share that
 
 You can undo a live change by putting the value back (↺) and publishing again, or by rolling back the config on the Creator Hub **Configs** page.
 
+## Online editor (GitHub Pages + Cloudflare Worker)
+
+The same page also runs online, so you can edit from any computer or phone:
+
+- `docs/` is the GitHub Pages site. `docs/config.js` says where the Worker is.
+- `worker/` is a free Cloudflare Worker that checks the Google sign-in, holds the Roblox API key as a secret, keeps your working values and the change log in a D1 database, and talks to Roblox.
+- Live game servers send the values written in code to the Worker when they start (`LiveConfigReporter` in Studio), so new fish, gear and prices show up on the website after you publish the place. The footer says which list you're looking at.
+
+One-time setup:
+
+1. **GitHub Pages:** repo **Settings → Pages → Deploy from a branch → `main` / `/docs`**. (Free accounts need the repo to be public. No secrets are in it.)
+2. **Firebase:** create a project, turn on **Authentication → Google**, add a Web app, and add `brendenngo32-boop.github.io` under **Authentication → Settings → Authorized domains**. Put the web config in `worker/wrangler.toml` (`FIREBASE_CONFIG`) and the allowed emails in `ALLOWED_EMAILS`.
+3. **Cloudflare** (in the `worker` folder):
+   ```
+   npm install
+   npx wrangler login
+   npx wrangler d1 create blox-pier-stats-editor      # paste the database_id into wrangler.toml
+   npm run db:init
+   npx wrangler secret put ROBLOX_API_KEY             # your Open Cloud key (universe read + write, no IP restriction)
+   npx wrangler secret put INGEST_SECRET              # any long random text
+   npm run deploy
+   ```
+4. Put the Worker address in `docs/config.js`. In Studio, put the same address and the INGEST_SECRET in `ServerScriptService.Server.LiveConfigEndpoint`, and turn on **Game Settings → Security → Allow HTTP Requests**.
+
+To change a setting later, edit `wrangler.toml` and run `npm run deploy` again.
+
 ## Change history
 
 Every change is written to `changes.log.jsonl` in this folder: who made it, when, and each value's old and new number. **Edited** entries are saves on this computer. **Sent to Studio** and **Published** entries compare against what was live at the time, and a publish also records the config version and your note. Click **History** in the editor to read it.

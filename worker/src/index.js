@@ -1,0 +1,312 @@
+// Blox Pier Stats Editor API, running as a Cloudflare Worker.
+// The GitHub Pages site calls this. It checks the Firebase sign-in on every request, keeps the
+// working values and the change log in a D1 database, and talks to Roblox Open Cloud with the
+// Roblox API key stored as a Worker secret (never sent to the browser).
+// Game servers post their current value list to /api/ingest-defaults, so new fish and gear
+// appear in the editor on their own after the place is published.
+//
+// Secrets (wrangler secret put):  ROBLOX_API_KEY, INGEST_SECRET
+// Vars (wrangler.toml):           UNIVERSE_ID, ALLOWED_EMAILS, ALLOWED_ORIGINS, FIREBASE_CONFIG
+
+import bundledDefaults from "../../defaults.json";
+
+const CONFIG_KEY = "BloxPierOverrides";
+
+// ---------- helpers ----------
+
+function corsHeaders(env, request) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const ok = allowed.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  return ok
+    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" }
+    : {};
+}
+function json(body, status, extra) {
+  return new Response(JSON.stringify(body), { status: status || 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, extra || {}) });
+}
+class HttpError extends Error {
+  constructor(status, message, extra) { super(message); this.status = status; this.extra = extra || {}; }
+}
+function firebaseConfig(env) {
+  try { return JSON.parse(env.FIREBASE_CONFIG || "{}"); } catch { return {}; }
+}
+function allowedEmails(env) {
+  return String(env.ALLOWED_EMAILS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+}
+
+// ---------- Firebase ID token check (RS256, Google's published keys) ----------
+
+let jwkCache = { keys: null, expires: 0 };
+async function googleKeys() {
+  if (jwkCache.keys && Date.now() < jwkCache.expires) return jwkCache.keys;
+  const res = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
+  if (!res.ok) throw new HttpError(503, "Could not read Google sign-in keys");
+  const maxAge = Number(((res.headers.get("cache-control") || "").match(/max-age=(\d+)/) || [])[1] || 3600);
+  const { keys } = await res.json();
+  jwkCache = { keys, expires: Date.now() + maxAge * 1000 };
+  return keys;
+}
+function b64urlBytes(s) {
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+function b64urlJson(s) { return JSON.parse(new TextDecoder().decode(b64urlBytes(s))); }
+
+export async function verifyIdToken(token, projectId, keysOverride) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) throw new HttpError(401, "Not signed in", { signIn: true });
+  let header, payload;
+  try { header = b64urlJson(parts[0]); payload = b64urlJson(parts[1]); } catch { throw new HttpError(401, "Bad sign-in token", { signIn: true }); }
+  if (header.alg !== "RS256") throw new HttpError(401, "Bad sign-in token", { signIn: true });
+  const keys = keysOverride || (await googleKeys());
+  const jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) throw new HttpError(401, "Sign-in token key not recognised; sign in again", { signIn: true });
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlBytes(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
+  if (!ok) throw new HttpError(401, "Bad sign-in token", { signIn: true });
+  const now = Math.floor(Date.now() / 1000);
+  if (payload.aud !== projectId || payload.iss !== "https://securetoken.google.com/" + projectId) throw new HttpError(401, "Sign-in token is for another project", { signIn: true });
+  if (!(payload.exp > now) || payload.iat > now + 300 || !payload.sub) throw new HttpError(401, "Sign-in expired; sign in again", { signIn: true });
+  return payload;
+}
+
+async function currentUser(request, env) {
+  const fb = firebaseConfig(env);
+  if (!fb.projectId) throw new HttpError(500, "FIREBASE_CONFIG is not set on the Worker");
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  const payload = await verifyIdToken(token, fb.projectId);
+  const email = String(payload.email || "").toLowerCase();
+  if (!email || payload.email_verified === false) throw new HttpError(403, "Your account has no verified email.", { signIn: true });
+  if (!allowedEmails(env).includes(email)) throw new HttpError(403, `${email} is not allowed to use this editor. Ask the owner to add it to ALLOWED_EMAILS.`, { signIn: true });
+  return { email };
+}
+
+// ---------- storage (D1) ----------
+
+async function kvGet(env, key, fallback) {
+  const row = await env.DB.prepare("SELECT value FROM kv WHERE key = ?").bind(key).first();
+  if (!row) return fallback;
+  try { return JSON.parse(row.value); } catch { return fallback; }
+}
+async function kvSet(env, key, value) {
+  await env.DB.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(key, JSON.stringify(value)).run();
+}
+async function getDefaults(env) {
+  const stored = await kvGet(env, "defaults", null);
+  if (stored && stored.values) return stored;
+  return { values: bundledDefaults, source: "snapshot", placeVersion: null, updated: null };
+}
+async function logChange(env, user, action, details) {
+  const time = new Date().toISOString();
+  await env.DB.prepare("INSERT INTO log (time, user, action, data) VALUES (?, ?, ?, ?)").bind(time, user, action, JSON.stringify(details || {})).run();
+}
+async function readLog(env, limit) {
+  const { results } = await env.DB.prepare("SELECT time, user, action, data FROM log ORDER BY id DESC LIMIT ?").bind(limit).all();
+  return results.map((r) => Object.assign({ time: r.time, user: r.user, action: r.action }, JSON.parse(r.data || "{}")));
+}
+
+// ---------- values ----------
+
+function cleanOverrides(defaults, input) {
+  const out = {};
+  for (const [mod, entries] of Object.entries(input || {})) {
+    if (!defaults[mod] || typeof entries !== "object" || !entries) continue;
+    for (const [p, v] of Object.entries(entries)) {
+      const d = defaults[mod][p];
+      if (d === undefined || typeof d !== typeof v) continue;
+      if (typeof v === "number" && !Number.isFinite(v)) continue;
+      if (v === d) continue;
+      (out[mod] = out[mod] || {})[p] = v;
+    }
+  }
+  return out;
+}
+function diff(defaults, before, after) {
+  const changes = [];
+  const mods = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]);
+  for (const mod of mods) {
+    const keys = new Set([...Object.keys((before || {})[mod] || {}), ...Object.keys((after || {})[mod] || {})]);
+    for (const p of keys) {
+      const d = defaults[mod] ? defaults[mod][p] : undefined;
+      const from = before && before[mod] && p in before[mod] ? before[mod][p] : d;
+      const to = after && after[mod] && p in after[mod] ? after[mod][p] : d;
+      if (from !== to) changes.push({ module: mod, path: p, from, to });
+    }
+  }
+  return changes;
+}
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// ---------- Roblox Open Cloud ----------
+
+async function roblox(env, method, endpoint, body) {
+  const base = `https://apis.roblox.com/creator-configs-public-api/v1/configs/universes/${env.UNIVERSE_ID}/repositories/InExperienceConfig`;
+  const res = await fetch(base + endpoint, {
+    method,
+    headers: Object.assign({ "x-api-key": env.ROBLOX_API_KEY || "" }, body === undefined ? {} : { "Content-Type": "application/json" }),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let j = null;
+  try { j = text ? JSON.parse(text) : null; } catch { j = { raw: text }; }
+  return { status: res.status, json: j };
+}
+function robloxError(r) {
+  const j = r.json || {};
+  const detail = j.detail || j.message || j.title || JSON.stringify(j).slice(0, 300);
+  if (r.status === 401 || r.status === 403) return `Roblox refused the API key (${r.status}). The key needs the "universe" system with read + write, and "Restrict IP addresses" off (Cloudflare's addresses change). ${detail}`;
+  return `Roblox answered ${r.status}: ${detail}`;
+}
+function unwrap(entry) {
+  if (entry && typeof entry === "object" && "value" in entry && Object.keys(entry).every((k) => ["value", "description"].includes(k))) return entry.value;
+  return entry;
+}
+function asOverrides(v) {
+  if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = {}; } }
+  return v && typeof v === "object" ? v : {};
+}
+async function robloxStatus(env) {
+  if (!env.ROBLOX_API_KEY) return { connected: false, reason: "ROBLOX_API_KEY is not set on the Worker" };
+  const [pub, draft] = await Promise.all([roblox(env, "GET", ""), roblox(env, "GET", "/draft")]);
+  if (pub.status >= 400 && pub.status !== 404) return { connected: false, reason: robloxError(pub) };
+  if (draft.status >= 400 && draft.status !== 404) return { connected: false, reason: robloxError(draft) };
+  const pubEntries = pub.status === 404 ? {} : (pub.json.entries || {});
+  const draftEntries = draft.status === 404 ? null : (draft.json.entries || {});
+  return {
+    connected: true,
+    published: asOverrides(pubEntries[CONFIG_KEY]),
+    publishedVersion: pub.status === 404 ? null : (pub.json.metadata && pub.json.metadata.configVersion) || null,
+    draft: draftEntries && CONFIG_KEY in draftEntries ? asOverrides(unwrap(draftEntries[CONFIG_KEY])) : null,
+    hasDraft: !!draftEntries,
+    otherStaged: draftEntries ? Object.keys(draftEntries).filter((k) => k !== CONFIG_KEY) : [],
+  };
+}
+async function publishedOverrides(env) {
+  const pub = await roblox(env, "GET", "");
+  if (pub.status === 404) return { overrides: {}, version: null };
+  if (pub.status >= 400) throw new HttpError(502, robloxError(pub));
+  return { overrides: asOverrides((pub.json.entries || {})[CONFIG_KEY]), version: (pub.json.metadata && pub.json.metadata.configVersion) || null };
+}
+async function saveDraft(env, overrides) {
+  const draft = await roblox(env, "GET", "/draft");
+  if (draft.status >= 400 && draft.status !== 404) throw new HttpError(502, robloxError(draft));
+  const body = { entries: { [CONFIG_KEY]: overrides } };
+  if (draft.status !== 404 && draft.json && draft.json.draftHash) body.draftHash = draft.json.draftHash;
+  const r = await roblox(env, "PATCH", "/draft", body);
+  if (r.status >= 400) throw new HttpError(502, robloxError(r));
+  return r.json;
+}
+async function publish(env, overrides, message) {
+  const staged = await saveDraft(env, overrides);
+  if (!staged || !staged.draftHash) throw new HttpError(502, "Roblox did not return a draft hash, so nothing was published.");
+  const r = await roblox(env, "POST", "/publish", { draftHash: staged.draftHash, message, deploymentStrategy: "Immediate" });
+  if (r.status >= 400) throw new HttpError(502, robloxError(r));
+  return r.json;
+}
+
+// ---------- routes ----------
+
+async function handle(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const body = async () => { try { return await request.json(); } catch { throw new HttpError(400, "Body must be JSON"); } };
+
+  if (request.method === "GET" && path === "/api/auth-config") {
+    return { enabled: true, hosted: true, firebase: firebaseConfig(env) };
+  }
+
+  // Game servers report the values in code (before website overrides). Only the newest place version is kept.
+  if (request.method === "POST" && path === "/api/ingest-defaults") {
+    if (!env.INGEST_SECRET || request.headers.get("X-Ingest-Secret") !== env.INGEST_SECRET) throw new HttpError(403, "Bad ingest secret");
+    const b = await body();
+    if (!b || typeof b.values !== "object" || !b.values) throw new HttpError(400, "values missing");
+    const text = JSON.stringify(b.values);
+    if (text.length > 900000) throw new HttpError(413, "Value list too large");
+    const placeVersion = Number(b.placeVersion) || 0;
+    const current = await kvGet(env, "defaults", null);
+    if (current && current.placeVersion && placeVersion < current.placeVersion) return { ok: true, kept: "newer place version already stored" };
+    const hash = await sha256(text);
+    if (current && current.hash === hash) return { ok: true, kept: "unchanged" };
+    await kvSet(env, "defaults", { values: b.values, source: "game", placeVersion, hash, updated: new Date().toISOString() });
+    const before = current ? current.values : bundledDefaults;
+    let added = 0, removed = 0;
+    for (const m of new Set([...Object.keys(before), ...Object.keys(b.values)])) {
+      const a = before[m] || {}, c = b.values[m] || {};
+      for (const k in c) if (!(k in a)) added++;
+      for (const k in a) if (!(k in c)) removed++;
+    }
+    await logChange(env, "game server", "values", { note: `Value list updated from place version ${placeVersion}: ${added} new, ${removed} removed` });
+    return { ok: true, stored: true, added, removed };
+  }
+
+  if (!path.startsWith("/api/")) throw new HttpError(404, "Not found");
+  const user = await currentUser(request, env);
+  const defaultsInfo = await getDefaults(env);
+  const defaults = defaultsInfo.values;
+
+  if (request.method === "GET" && path === "/api/state") {
+    return {
+      defaults,
+      defaultsInfo: { source: defaultsInfo.source, placeVersion: defaultsInfo.placeVersion, updated: defaultsInfo.updated },
+      overrides: cleanOverrides(defaults, await kvGet(env, "overrides", {})),
+      hasKey: !!env.ROBLOX_API_KEY,
+      hosted: true,
+      universeId: env.UNIVERSE_ID,
+      configKey: CONFIG_KEY,
+      user: user.email,
+    };
+  }
+  if (request.method === "POST" && path === "/api/overrides") {
+    const before = cleanOverrides(defaults, await kvGet(env, "overrides", {}));
+    const cleaned = cleanOverrides(defaults, (await body()).overrides);
+    const changes = diff(defaults, before, cleaned);
+    await kvSet(env, "overrides", cleaned);
+    if (changes.length) await logChange(env, user.email, "edit", { changes });
+    return { ok: true, overrides: cleaned };
+  }
+  if (request.method === "GET" && path === "/api/log") {
+    const limit = Math.min(Number(url.searchParams.get("limit")) || 200, 1000);
+    return { entries: await readLog(env, limit) };
+  }
+  if (request.method === "GET" && path === "/api/roblox") {
+    return await robloxStatus(env);
+  }
+  if (request.method === "POST" && (path === "/api/roblox/draft" || path === "/api/roblox/publish")) {
+    if (!env.ROBLOX_API_KEY) throw new HttpError(400, "ROBLOX_API_KEY is not set on the Worker.");
+    const b = await body();
+    const overrides = cleanOverrides(defaults, b.overrides);
+    if (JSON.stringify(overrides).length > 95000) throw new HttpError(400, "Too many changes for one config value (100,000 character limit).");
+    const before = cleanOverrides(defaults, await kvGet(env, "overrides", {}));
+    const localChanges = diff(defaults, before, overrides);
+    await kvSet(env, "overrides", overrides);
+    if (localChanges.length) await logChange(env, user.email, "edit", { changes: localChanges });
+    const live = await publishedOverrides(env);
+    const changes = diff(defaults, live.overrides, overrides);
+    const isDraft = path.endsWith("draft");
+    const message = isDraft ? undefined : String(b.message || "Blox Pier Stats Editor update").slice(0, 200);
+    const result = isDraft ? await saveDraft(env, overrides) : await publish(env, overrides, message);
+    await logChange(env, user.email, isDraft ? "draft" : "publish", { changes, message, configVersion: isDraft ? undefined : result && result.configVersion, previousVersion: live.version });
+    return { ok: true, result };
+  }
+  if (request.method === "POST" && path === "/api/settings") {
+    throw new HttpError(400, "On the hosted editor the Roblox key is a Cloudflare Worker secret. Change it with: npx wrangler secret put ROBLOX_API_KEY");
+  }
+  throw new HttpError(404, "Not found");
+}
+
+export default {
+  async fetch(request, env) {
+    const cors = corsHeaders(env, request);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    try {
+      return json(await handle(request, env), 200, cors);
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500;
+      return json(Object.assign({ error: e.message || String(e) }, e.extra || {}), status, cors);
+    }
+  },
+};

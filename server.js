@@ -20,7 +20,7 @@ const FILES = {
   settings: path.join(DIR, "settings.local.json"),
   auth: path.join(DIR, "auth.config.json"),
   log: path.join(DIR, "changes.log.jsonl"),
-  page: path.join(DIR, "index.html"),
+  page: path.join(DIR, "docs", "index.html"),
 };
 const CONFIG_KEY = "BloxPierOverrides";
 const DEFAULT_UNIVERSE = "10781725568";
@@ -267,6 +267,10 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === "GET" && url.pathname === "/") {
       return send(res, 200, fs.readFileSync(FILES.page), "text/html; charset=utf-8");
+    }
+    // The local editor talks to this server, not the hosted Worker.
+    if (req.method === "GET" && url.pathname === "/config.js") {
+      return send(res, 200, "window.EDITOR_CONFIG = { apiBase: \"\" };\n", "text/javascript; charset=utf-8");
     }
     // Public: tells the page whether to show the sign-in screen (the Firebase web config is not secret).
     if (req.method === "GET" && url.pathname === "/api/auth-config") {

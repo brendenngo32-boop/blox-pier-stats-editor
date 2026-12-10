@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blox Pier Stats Editor</title>
+<script src="config.js"></script>
 <style>
   :root {
     --navy: #163a5f; --navy-2: #1f4b78; --teal: #1f8a8a; --teal-soft: #d8efec;
@@ -112,12 +113,14 @@
     <div id="groups"></div>
   </section>
 </main>
-<footer><span id="changeCount">No changes</span><span class="msg" id="msg"></span></footer>
+<footer><span id="changeCount">No changes</span><span class="msg" id="msg"></span><span class="spacer"></span><span id="listSource" style="opacity:.75"></span></footer>
 
 <dialog id="settingsDlg">
   <form method="dialog">
     <div class="body">
       <h2>Connect to Roblox</h2>
+      <p id="hostedKeyNote" hidden>On the online editor, the Roblox API key lives in the Cloudflare Worker as a secret, so it is never in this page. To change it, run <code>npx wrangler secret put ROBLOX_API_KEY</code> in the editor's <code>worker</code> folder.</p>
+      <div id="keyFields">
       <p>The editor talks to Roblox with an Open Cloud API key you create. The key is saved only on this computer (settings.local.json).</p>
       <ol>
         <li>Open <b>create.roblox.com → Open Cloud → API Keys → Create API Key</b>.</li>
@@ -128,6 +131,7 @@
       <input type="password" id="apiKey" placeholder="Paste key here (leave blank to keep the saved one)" autocomplete="off">
       <label for="universeId">Universe ID</label>
       <input type="text" id="universeId">
+      </div>
     </div>
     <div class="actions"><button value="cancel">Cancel</button><button class="primary" value="save" id="saveSettings">Save</button></div>
   </form>
@@ -221,7 +225,10 @@ function saveLocal() {
   }, 400);
 }
 
-// ---------- Firebase sign-in (only when the server has auth.config.json) ----------
+// Hosted (GitHub Pages) builds set window.EDITOR_CONFIG.apiBase in config.js; the local server leaves it empty.
+const API_BASE = ((window.EDITOR_CONFIG && window.EDITOR_CONFIG.apiBase) || "").replace(/\/$/, "");
+
+// ---------- Firebase sign-in (always on for the hosted site; on locally when auth.config.json exists) ----------
 const FIREBASE_VERSION = "13.5.0";
 let fbAuth = null, fb = null;
 async function authHeader() {
@@ -235,7 +242,7 @@ function showSignIn(message, signedIn) {
   $("signinOutBtn").hidden = !signedIn;
 }
 async function setupAuth() {
-  const cfg = await fetch("/api/auth-config").then((r) => r.json());
+  const cfg = await fetch(API_BASE + "/api/auth-config").then((r) => r.json());
   if (!cfg.enabled) return false;
   const appMod = await import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app.js`);
   fb = await import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-auth.js`);
@@ -260,7 +267,7 @@ async function setupAuth() {
 
 async function api(url, body) {
   const headers = Object.assign(body === undefined ? {} : { "Content-Type": "application/json" }, await authHeader());
-  const r = await fetch(url, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
+  const r = await fetch(API_BASE + url, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     if (j.signIn && fbAuth) showSignIn(j.error, !!fbAuth.currentUser);
@@ -451,6 +458,13 @@ async function loadEditor() {
     $("signin").hidden = true;
     state.defaults = s.defaults; state.overrides = s.overrides || {};
     $("universeId").value = s.universeId;
+    state.hosted = !!s.hosted;
+    $("keyFields").hidden = state.hosted;
+    $("hostedKeyNote").hidden = !state.hosted;
+    const info = s.defaultsInfo;
+    $("listSource").textContent = info && info.source === "game"
+      ? `Value list from the live game (place v${info.placeVersion}, ${new Date(info.updated).toLocaleString()})`
+      : "Value list from the Studio snapshot";
     render(); refreshChrome(); checkRoblox();
   } catch (e) {
     $("groups").innerHTML = `<div class="empty">Could not load values: ${esc(e.message)}</div>`;
