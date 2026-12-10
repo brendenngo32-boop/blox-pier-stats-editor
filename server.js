@@ -94,7 +94,11 @@ async function currentUser(req) {
   const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   const payload = await verifyIdToken(token, auth.firebase.projectId);
   const email = String(payload.email || "").toLowerCase();
-  if (!email || payload.email_verified === false) throw Object.assign(new Error("Your account has no verified email."), { status: 403 });
+  const provider = (payload.firebase && payload.firebase.sign_in_provider) || "unknown";
+  // Google accounts only sign in with an address Google has confirmed, so a google.com sign-in counts as verified.
+  const verified = payload.email_verified === true || provider === "google.com";
+  if (!email) throw Object.assign(new Error("This sign-in has no email address (signed in with " + provider + ")."), { status: 403 });
+  if (!verified) throw Object.assign(new Error(email + " is not verified (signed in with " + provider + "). Sign in with Google instead."), { status: 403 });
   if (!auth.allowedEmails.includes(email)) throw Object.assign(new Error(`${email} is not on the allowed list in auth.config.json.`), { status: 403 });
   return { email, name: payload.name || "" };
 }

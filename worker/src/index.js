@@ -77,7 +77,11 @@ async function currentUser(request, env) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const payload = await verifyIdToken(token, fb.projectId);
   const email = String(payload.email || "").toLowerCase();
-  if (!email || payload.email_verified === false) throw new HttpError(403, "Your account has no verified email.", { signIn: true });
+  const provider = (payload.firebase && payload.firebase.sign_in_provider) || "unknown";
+  // Google accounts only sign in with an address Google has confirmed, so a google.com sign-in counts as verified.
+  const verified = payload.email_verified === true || provider === "google.com";
+  if (!email) throw new HttpError(403, "This sign-in has no email address (signed in with " + provider + ").", { signIn: true });
+  if (!verified) throw new HttpError(403, email + " is not verified (signed in with " + provider + "). Sign in with Google instead.", { signIn: true });
   if (!allowedEmails(env).includes(email)) throw new HttpError(403, `${email} is not allowed to use this editor. Ask the owner to add it to ALLOWED_EMAILS.`, { signIn: true });
   return { email };
 }
