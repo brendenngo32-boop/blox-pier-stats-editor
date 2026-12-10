@@ -271,6 +271,7 @@ const INFO = [
   { re: /^FishingConfig DifficultyTiers\[\d+\]\.MaxTurnInterval$/, text: "Longest time in seconds before the fish reverses direction. Each turn happens at a random time between Min and Max turn interval. Keep it above Min turn interval." },
   { re: /^FishingConfig DifficultyTiers\[\d+\]\.AccelerationDeg$/, text: "How quickly the zone can speed up, slow down or reverse, in degrees per second per second. Higher makes sudden, snappy reversals; lower makes smooth turns the player can see coming. Feint attacks multiply it by 2.5." },
   { re: /^FishingConfig DifficultyTiers\[\d+\]\.FishResistance$/, text: "Only changes how far the rod bends during a fight, not how hard the fight is. Tier 1's value counts as a straight rod and tier 10's as a full bend. Regular fish bend by their own strength and bosses always bend fully, so the values for tiers 2 to 9 aren't used right now." },
+  { re: /^FishConfig Species\.[^.]+\.Difficulty$/, text: "Doesn't change how hard this fish is to reel in. The game only uses it to order fish that have the same catch chance in odds lists. Fight difficulty comes from the fish's rarity (its difficulty tier), its weight, its mutation and its level." },
 ];
 const GROUP_INFO = [
   { re: /^FishingConfig DifficultyTiers\[/, text: "Difficulty tiers set how the reeling minigame behaves. " + TIER_USE },
