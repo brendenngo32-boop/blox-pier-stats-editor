@@ -113,6 +113,10 @@
   table.board td.act button { padding: 4px 10px; font-size: 12px; }
   #jsonText { width: 100%; height: 50vh; font: 12px Consolas, monospace; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
   #playerSaveDlg, #jsonDlg { width: min(760px, 94vw); }
+  .info { display: inline-flex; flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--teal-soft); color: var(--teal); font: 700 11px/1 Georgia, serif; font-style: italic; align-items: center; justify-content: center; cursor: help; user-select: none; }
+  .info:hover, .info:focus { background: var(--teal); color: #fff; outline: none; }
+  #tip { position: fixed; z-index: 100; max-width: 320px; background: var(--navy); color: #fff; padding: 9px 12px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; box-shadow: 0 8px 24px rgba(0,0,0,.25); pointer-events: none; }
+  #tip[hidden] { display: none; }
   .note { background: #fff4e6; border: 1px solid #f1c99b; padding: 8px 12px; border-radius: 8px; color: #7a4114; font-size: 13px; }
 </style>
 </head>
@@ -160,6 +164,7 @@
   <p class="note">The game re-sends a player's score from their save whenever they catch a fish. To keep someone off a board for good, also reset <b>Records</b> in their save on the Players page.</p>
   <div id="boardOut"></div>
 </section>
+<div id="tip" role="tooltip" hidden></div>
 <footer><span id="changeCount">No changes</span><span class="msg" id="msg"></span><span class="spacer"></span><span id="listSource" style="opacity:.75"></span></footer>
 
 <dialog id="settingsDlg">
@@ -255,6 +260,45 @@ const SECTIONS = {
 // New Config modules from the game get a readable name: "KrakenBossConfig" -> "Kraken Boss".
 const sectionName = (mod) => SECTIONS[mod] || String(mod).replace(/Config$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2");
 let state = { defaults: {}, overrides: {}, roblox: null, module: "FishingConfig" };
+
+// ---------- info tooltips ----------
+// Field tips match "Module path" (path with list indexes like [3]). Group tips show on a section header.
+const TIER_USE = "Which fish use which tier: Common 1, Uncommon 2, Rare 3, Epic 5, Legendary 7, Mythic 8 (set by rarity in the RegularFight script). Breakwater Shark and Mega Catfish use tier 4 (their own Difficulty value). Tiers 6, 9 and 10 aren't used by anything right now.";
+const INFO = [
+  { re: /^FishingConfig DifficultyTiers\[\d+\]\.TargetSpeedDeg$/, text: "How fast the fish's zone moves around the reel ring, in degrees per second. Higher is harder to keep up with. Fish attacks speed it up (Dart, Surge, Power), and higher fish levels add up to 15%. The player's cursor moves at 210°/s (MINIGAME_PLAYER_SPEED_DEG), so speeds close to that are very hard." },
+  { re: /^FishingConfig DifficultyTiers\[\d+\]\.TargetArcWidthDeg$/, text: "How wide the fish's zone is, in degrees of the ring. The player reels in while their cursor is inside it; outside it, progress drains after a short grace period. Smaller is harder." },
+  { re: /^FishingConfig DifficultyTiers\[\d+\]\.MinTurnInterval$/, text: "Shortest time in seconds before the fish reverses direction. Each turn happens at a random time between Min and Max turn interval. Lower means more frequent, less predictable turns. Feint and Power attacks also force a turn." },
+  { re: /^FishingConfig DifficultyTiers\[\d+\]\.MaxTurnInterval$/, text: "Longest time in seconds before the fish reverses direction. Each turn happens at a random time between Min and Max turn interval. Keep it above Min turn interval." },
+  { re: /^FishingConfig DifficultyTiers\[\d+\]\.AccelerationDeg$/, text: "How quickly the zone can speed up, slow down or reverse, in degrees per second per second. Higher makes sudden, snappy reversals; lower makes smooth turns the player can see coming. Feint attacks multiply it by 2.5." },
+  { re: /^FishingConfig DifficultyTiers\[\d+\]\.FishResistance$/, text: "Only changes how far the rod bends during a fight, not how hard the fight is. Tier 1's value counts as a straight rod and tier 10's as a full bend. Regular fish bend by their own strength and bosses always bend fully, so the values for tiers 2 to 9 aren't used right now." },
+];
+const GROUP_INFO = [
+  { re: /^FishingConfig DifficultyTiers\[/, text: "Difficulty tiers set how the reeling minigame behaves. " + TIER_USE },
+];
+const infoFor = (list, mod, p) => (list.find((i) => i.re.test(mod + " " + p)) || {}).text;
+function infoIcon(text) {
+  const s = document.createElement("span");
+  s.className = "info"; s.textContent = "i"; s.tabIndex = 0; s.dataset.tip = text;
+  s.setAttribute("aria-label", text);
+  return s;
+}
+(function () {
+  const tip = () => document.getElementById("tip");
+  const show = (el) => {
+    const t = tip(); t.textContent = el.dataset.tip; t.hidden = false;
+    const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+    let x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+    let y = r.bottom + 8; if (y + h > innerHeight - 8) y = r.top - h - 8;
+    t.style.left = x + "px"; t.style.top = y + "px";
+  };
+  const hide = () => { tip().hidden = true; };
+  document.addEventListener("mouseover", (e) => { const el = e.target.closest && e.target.closest(".info"); if (el) show(el); });
+  document.addEventListener("mouseout", (e) => { if (e.target.closest && e.target.closest(".info")) hide(); });
+  document.addEventListener("focusin", (e) => { if (e.target.classList && e.target.classList.contains("info")) show(e.target); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("scroll", hide, true);
+  document.addEventListener("click", (e) => { const el = e.target.closest && e.target.closest(".info"); if (el) { e.preventDefault(); e.stopPropagation(); show(el); } }, true);
+})();
 const $ = (id) => document.getElementById(id);
 
 function human(s) {
@@ -414,6 +458,8 @@ function render() {
     det.className = "group"; det.open = openAll || rows.some((r) => r.changed);
     const ch = rows.filter((r) => r.changed).length;
     det.innerHTML = `<summary>${esc(g)} <span class="sub">${rows.length} value${rows.length > 1 ? "s" : ""}${ch ? " · " + ch + " changed" : ""}</span></summary>`;
+    const gInfo = infoFor(GROUP_INFO, rows[0].mod, rows[0].p);
+    if (gInfo) det.querySelector("summary").insertBefore(infoIcon(gInfo), det.querySelector("summary .sub"));
     const grid = document.createElement("div"); grid.className = "rows";
     rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     for (const r of rows) grid.appendChild(rowEl(r));
@@ -441,6 +487,8 @@ function rowEl({ mod, p, name }) {
     };
   }
   input.setAttribute("aria-label", name);
+  const fInfo = infoFor(INFO, mod, p);
+  if (fInfo) row.appendChild(infoIcon(fInfo));
   const reset = document.createElement("button"); reset.type = "button"; reset.className = "reset"; reset.textContent = "↺"; reset.title = "Back to default";
   reset.onclick = () => { setValue(mod, p, d); if (typeof d === "boolean") input.checked = d; else input.value = d; sync(); };
   row.appendChild(input); row.appendChild(reset); sync();
