@@ -179,6 +179,8 @@ const SECTIONS = {
   CartConfig: "Carts & bird thief", QuestConfig: "Quests & daily jobs", TitlesConfig: "Titles & name tags",
   WeatherConfig: "Weather", StormConfig: "Storms", CharacterConfig: "Clothing prices", FishingCastAnimation: "Cast animation",
 };
+// New Config modules from the game get a readable name: "KrakenBossConfig" -> "Kraken Boss".
+const sectionName = (mod) => SECTIONS[mod] || String(mod).replace(/Config$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2");
 let state = { defaults: {}, overrides: {}, roblox: null, module: "FishingConfig" };
 const $ = (id) => document.getElementById(id);
 
@@ -287,7 +289,7 @@ async function showHistory() {
     $("histList").innerHTML = entries.map((e) => {
       const when = new Date(e.time).toLocaleString();
       const extra = [e.configVersion ? "config v" + e.configVersion : "", e.message ? "“" + esc(e.message) + "”" : "", e.note ? esc(e.note) : ""].filter(Boolean).join(" · ");
-      const list = (e.changes || []).slice(0, 60).map((c) => `<li>${esc(SECTIONS[c.module] || c.module)}: <code>${esc(c.path)}</code> ${esc(fmt(c.from))} → <b>${esc(fmt(c.to))}</b></li>`).join("");
+      const list = (e.changes || []).slice(0, 60).map((c) => `<li>${esc(sectionName(c.module))}: <code>${esc(c.path)}</code> ${esc(fmt(c.from))} → <b>${esc(fmt(c.to))}</b></li>`).join("");
       const more = (e.changes || []).length > 60 ? `<li>…and ${(e.changes.length - 60)} more</li>` : "";
       const none = e.changes && !e.changes.length && e.action !== "settings" ? `<li>No value differences from what was live</li>` : "";
       return `<div class="entry"><div class="meta"><span class="tag ${e.action}">${ACTIONS[e.action] || esc(e.action)}</span><b>${esc(e.user)}</b><span class="when">${esc(when)}</span><span class="when">${extra}</span></div><ul>${list}${more}${none}</ul></div>`;
@@ -307,7 +309,7 @@ function renderNav() {
     const a = document.createElement("a");
     a.className = mod === state.module ? "active" : "";
     const c = changedCount(mod);
-    a.innerHTML = `<span>${SECTIONS[mod] || mod}</span><span class="count ${c ? "changed" : ""}">${c ? c + " changed" : Object.keys(state.defaults[mod]).length}</span>`;
+    a.innerHTML = `<span>${sectionName(mod)}</span><span class="count ${c ? "changed" : ""}">${c ? c + " changed" : Object.keys(state.defaults[mod]).length}</span>`;
     a.onclick = () => { state.module = mod; $("search").value = ""; render(); };
     nav.appendChild(a);
   }
@@ -324,8 +326,8 @@ function render() {
       const changed = !!(state.overrides[mod] && p in state.overrides[mod]);
       if (only && !changed) continue;
       const sp = splitPath(p);
-      if (q && !(p.toLowerCase().includes(q) || sp.group.toLowerCase().includes(q) || sp.name.toLowerCase().includes(q) || (SECTIONS[mod] || "").toLowerCase().includes(q))) continue;
-      const key = (q ? (SECTIONS[mod] || mod) + " › " : "") + sp.group;
+      if (q && !(p.toLowerCase().includes(q) || sp.group.toLowerCase().includes(q) || sp.name.toLowerCase().includes(q) || sectionName(mod).toLowerCase().includes(q))) continue;
+      const key = (q ? (sectionName(mod)) + " › " : "") + sp.group;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ mod, p, name: sp.name, changed });
     }
@@ -402,7 +404,7 @@ function diffLines() {
     for (const p of keys) {
       const before = pub[mod] && p in pub[mod] ? pub[mod][p] : state.defaults[mod] && state.defaults[mod][p];
       const after = value(mod, p);
-      if (before !== after) lines.push(`${SECTIONS[mod] || mod}: ${p}  ${fmt(before)} → ${fmt(after)}`);
+      if (before !== after) lines.push(`${sectionName(mod)}: ${p}  ${fmt(before)} → ${fmt(after)}`);
     }
   }
   return lines;
@@ -412,7 +414,7 @@ $("search").oninput = render;
 $("onlyChanged").onchange = render;
 $("resetModule").onclick = () => {
   const mod = state.module; const c = changedCount(mod);
-  if (!c || !confirm(`Put all ${c} changed value(s) in "${SECTIONS[mod] || mod}" back to the code defaults?`)) return;
+  if (!c || !confirm(`Put all ${c} changed value(s) in "${sectionName(mod)}" back to the code defaults?`)) return;
   delete state.overrides[mod]; saveLocal(); render(); refreshChrome();
 };
 $("settingsBtn").onclick = () => { $("apiKey").value = ""; $("settingsDlg").showModal(); };
