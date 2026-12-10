@@ -97,6 +97,7 @@ async function currentUser(request, env) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const payload = await verifyIdToken(token, fb.projectId);
   const provider = (payload.firebase && payload.firebase.sign_in_provider) || "unknown";
+  if (provider !== "google.com") throw new HttpError(403, "Only Google sign-in is allowed. Sign out and use Sign in with Google.", { signIn: true });
   let email = String(payload.email || "").toLowerCase();
   // When the Firebase project keeps one account per provider, the token carries no email claim.
   // Ask Firebase for the Google identity behind this (already verified) token instead.
