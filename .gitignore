@@ -1,0 +1,12 @@
+# Secrets and per-computer files: never commit these
+settings.local.json
+auth.config.json
+.env
+
+# Your working values and the change log stay on this computer
+overrides.json
+changes.log.jsonl
+
+node_modules/
+.DS_Store
+Thumbs.db

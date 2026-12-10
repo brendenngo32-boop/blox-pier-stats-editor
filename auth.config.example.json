@@ -1,0 +1,11 @@
+{
+  "firebase": {
+    "apiKey": "PASTE_FROM_FIREBASE_CONSOLE",
+    "authDomain": "your-project-id.firebaseapp.com",
+    "projectId": "your-project-id",
+    "appId": "PASTE_FROM_FIREBASE_CONSOLE"
+  },
+  "allowedEmails": [
+    "you@example.com"
+  ]
+}

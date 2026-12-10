@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blox Pier Stats Editor</title>
+<style>
+  :root {
+    --navy: #163a5f; --navy-2: #1f4b78; --teal: #1f8a8a; --teal-soft: #d8efec;
+    --wood: #a8703f; --wood-soft: #f3e3cf; --cream: #fbf6ea; --paper: #ffffff;
+    --ink: #1d2733; --muted: #66727f; --line: #e4dccb; --warn: #b5541c; --ok: #2f7d4f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--cream); display: flex; flex-direction: column; }
+  header { background: var(--navy); color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  header h1 span { color: #8fd8d0; font-weight: 500; }
+  .spacer { flex: 1; }
+  .pill { border-radius: 999px; padding: 4px 10px; font-size: 12px; background: rgba(255,255,255,.12); white-space: nowrap; }
+  .pill.ok { background: #2f7d4f; } .pill.warn { background: #b5541c; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+  button:hover:not(:disabled) { filter: brightness(.96); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--teal); color: #fff; border-color: var(--teal); }
+  button.live { background: var(--wood); color: #fff; border-color: var(--wood); }
+  button.ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
+  main { flex: 1; display: flex; min-height: 0; }
+  nav { width: 230px; background: var(--paper); border-right: 1px solid var(--line); overflow-y: auto; padding: 10px 0; flex-shrink: 0; }
+  nav a { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; color: var(--ink); text-decoration: none; cursor: pointer; border-left: 3px solid transparent; }
+  nav a:hover { background: var(--cream); }
+  nav a.active { background: var(--teal-soft); border-left-color: var(--teal); font-weight: 600; }
+  nav .count { font-size: 11px; color: var(--muted); white-space: nowrap; margin-left: 6px; }
+  nav .count.changed { color: #fff; background: var(--wood); border-radius: 999px; padding: 1px 7px; }
+  section#content { flex: 1; overflow-y: auto; padding: 16px 24px 80px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; position: sticky; top: -16px; background: var(--cream); padding: 10px 0; z-index: 2; }
+  .toolbar input[type=search] { flex: 1; min-width: 220px; max-width: 460px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--paper); }
+  .toolbar label { color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .group { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
+  .group > summary { padding: 9px 14px; cursor: pointer; font-weight: 600; color: var(--navy); display: flex; gap: 8px; align-items: center; list-style: none; }
+  .group > summary::-webkit-details-marker { display: none; }
+  .group > summary::before { content: "▸"; color: var(--teal); transition: transform .15s; }
+  .group[open] > summary::before { transform: rotate(90deg); }
+  .group > summary .sub { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); border-top: 1px solid var(--line); }
+  .row { display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-bottom: 1px solid #f1ece1; }
+  .row.changed { background: var(--wood-soft); }
+  .row .name { flex: 1; min-width: 0; }
+  .row .name div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .name small { color: var(--muted); font-size: 11px; }
+  .row input[type=number] { width: 110px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; text-align: right; }
+  .row input[type=number]:focus { outline: 2px solid var(--teal); border-color: var(--teal); }
+  .row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--teal); }
+  .row .reset { visibility: hidden; padding: 2px 7px; font-size: 12px; }
+  .row.changed .reset { visibility: visible; }
+  .empty { color: var(--muted); padding: 30px; text-align: center; }
+  footer { position: fixed; left: 230px; right: 0; bottom: 0; background: var(--navy-2); color: #fff; padding: 9px 20px; font-size: 13px; display: flex; gap: 14px; align-items: center; }
+  footer .msg.err { color: #ffcfb3; }
+  dialog { border: 0; border-radius: 12px; padding: 0; width: min(520px, 92vw); box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  dialog .body { padding: 20px 22px; }
+  dialog h2 { margin: 0 0 6px; font-size: 17px; color: var(--navy); }
+  dialog p { margin: 8px 0; color: var(--muted); }
+  dialog label { display: block; margin: 12px 0 4px; font-weight: 600; }
+  dialog input[type=text], dialog input[type=password], dialog textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  dialog .actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 22px; background: var(--cream); }
+  dialog ol { padding-left: 20px; color: var(--ink); }
+  .changes-list { max-height: 220px; overflow-y: auto; background: var(--cream); border-radius: 8px; padding: 8px 12px; font-size: 12px; font-family: Consolas, monospace; }
+  .who { font-size: 12px; color: #cfe3f2; }
+  #signin { position: fixed; inset: 0; background: var(--cream); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  #signin[hidden] { display: none; }
+  #signin .card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 30px 34px; width: min(420px, 92vw); text-align: center; box-shadow: 0 10px 30px rgba(22,58,95,.12); }
+  #signin h2 { margin: 0 0 6px; color: var(--navy); }
+  #signin p { color: var(--muted); margin: 6px 0 18px; }
+  #signin .err { color: var(--warn); margin-top: 14px; font-size: 13px; }
+  #signin button { width: 100%; margin-top: 8px; padding: 10px; }
+  #historyDlg { width: min(760px, 94vw); }
+  .hist { max-height: 60vh; overflow-y: auto; }
+  .hist .entry { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .hist .entry:last-child { border-bottom: 0; }
+  .hist .meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .hist .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; padding: 2px 8px; border-radius: 999px; background: var(--teal-soft); color: var(--teal); }
+  .hist .tag.publish { background: var(--wood); color: #fff; }
+  .hist .tag.draft { background: #e3ebf5; color: var(--navy-2); }
+  .hist .tag.settings { background: #eee; color: #555; }
+  .hist .when { color: var(--muted); font-size: 12px; }
+  .hist ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+  .hist li code { font-family: Consolas, monospace; font-size: 12px; }
+  .note { background: #fff4e6; border: 1px solid #f1c99b; padding: 8px 12px; border-radius: 8px; color: #7a4114; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Blox Pier <span>Stats Editor</span></h1>
+  <span class="pill" id="robloxPill">Checking Roblox…</span>
+  <span class="spacer"></span>
+  <span class="who" id="who" hidden></span>
+  <button class="ghost" id="signOutBtn" hidden>Sign out</button>
+  <button class="ghost" id="historyBtn">History</button>
+  <button class="ghost" id="settingsBtn">Settings</button>
+  <button class="primary" id="draftBtn" title="Saves your changes to Roblox as a draft. Studio playtests use drafts; players do not see them yet.">Send to Studio (draft)</button>
+  <button class="live" id="publishBtn" title="Makes your changes live in the real game within a few minutes.">Publish to game</button>
+</header>
+<main>
+  <nav id="nav"></nav>
+  <section id="content">
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Search every value, e.g. price, tarpon, shark health…">
+      <label><input type="checkbox" id="onlyChanged"> Only changed</label>
+      <span class="spacer"></span>
+      <button id="resetModule">Reset this section</button>
+    </div>
+    <div id="groups"></div>
+  </section>
+</main>
+<footer><span id="changeCount">No changes</span><span class="msg" id="msg"></span></footer>
+
+<dialog id="settingsDlg">
+  <form method="dialog">
+    <div class="body">
+      <h2>Connect to Roblox</h2>
+      <p>The editor talks to Roblox with an Open Cloud API key you create. The key is saved only on this computer (settings.local.json).</p>
+      <ol>
+        <li>Open <b>create.roblox.com → Open Cloud → API Keys → Create API Key</b>.</li>
+        <li>Under Access Permissions add <b>universe</b> (Experience) for Blox Pier with <b>Read</b> and <b>Write</b>.</li>
+        <li>Under Security, add your IP address or 0.0.0.0/0, save, and copy the key.</li>
+      </ol>
+      <label for="apiKey">API key</label>
+      <input type="password" id="apiKey" placeholder="Paste key here (leave blank to keep the saved one)" autocomplete="off">
+      <label for="universeId">Universe ID</label>
+      <input type="text" id="universeId">
+    </div>
+    <div class="actions"><button value="cancel">Cancel</button><button class="primary" value="save" id="saveSettings">Save</button></div>
+  </form>
+</dialog>
+
+<div id="signin" hidden>
+  <div class="card">
+    <h2>Blox Pier Stats Editor</h2>
+    <p>Sign in to change game values. Only accounts on the allowed list can get in.</p>
+    <button class="primary" id="googleBtn">Sign in with Google</button>
+    <button id="signinOutBtn" hidden>Use a different account</button>
+    <div class="err" id="signinErr"></div>
+  </div>
+</div>
+
+<dialog id="historyDlg">
+  <form method="dialog">
+    <div class="body">
+      <h2>Change history</h2>
+      <p>Every edit, Studio draft and publish, newest first. Draft and publish entries compare against what was live at the time.</p>
+      <div class="hist" id="histList"></div>
+    </div>
+    <div class="actions"><button value="close">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="publishDlg">
+  <form method="dialog">
+    <div class="body">
+      <h2>Publish to the live game?</h2>
+      <p id="publishSummary"></p>
+      <div class="changes-list" id="publishList"></div>
+      <div class="note" id="publishOther" hidden></div>
+      <label for="publishMsg">Note for the version history</label>
+      <input type="text" id="publishMsg" placeholder="e.g. Cheaper braided line, tougher shark">
+    </div>
+    <div class="actions"><button value="cancel">Cancel</button><button class="live" value="publish">Publish now</button></div>
+  </form>
+</dialog>
+
+<script>
+const SECTIONS = {
+  FishingConfig: "Fishing & gear", FishConfig: "Fish species & spawns", SkiffConfig: "Tide Runner skiff",
+  ZonesConfig: "Pier zones", TradingCards: "Trading cards", BeltCharms: "Belt charms", SharkConfig: "Breakwater Shark",
+  CartConfig: "Carts & bird thief", QuestConfig: "Quests & daily jobs", TitlesConfig: "Titles & name tags",
+  WeatherConfig: "Weather", StormConfig: "Storms", CharacterConfig: "Clothing prices", FishingCastAnimation: "Cast animation",
+};
+let state = { defaults: {}, overrides: {}, roblox: null, module: "FishingConfig" };
+const $ = (id) => document.getElementById(id);
+
+function human(s) {
+  if (/^[A-Z0-9_]+$/.test(s)) s = s.toLowerCase().replace(/_/g, " ");
+  else s = s.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+  return s.charAt(0).toUpperCase() + s.slice(1).replace(/\b(xp|lb|f|id)\b/gi, (m) => m.toUpperCase()).replace(/ Lb\b/, " lb");
+}
+function splitPath(p) {
+  // "Lines.braided_line.Price" -> group "Lines › braided line", name "Price"
+  // "AmbientFish.LuckTiers[1].Chance" -> group "Ambient Fish › Luck Tiers", name "1 · Chance"
+  const nice = (x) => x.startsWith("[") ? x.slice(1, -1).replace(/_/g, " ") : human(x);
+  const parts = p.match(/\[[^\]]+\]|[^.[\]]+/g) || [p];
+  const last = parts.pop();
+  const group = parts.slice(0, 2).map(nice).join(" › ");
+  const name = [...parts.slice(2).map(nice), last.startsWith("[") ? "#" + last.slice(1, -1) : human(last)].join(" · ");
+  return { group: group || "General", name };
+}
+function value(mod, p) {
+  const o = state.overrides[mod];
+  return o && p in o ? o[p] : state.defaults[mod][p];
+}
+function changedCount(mod) { return Object.keys(state.overrides[mod] || {}).length; }
+function totalChanges() { return Object.keys(state.defaults).reduce((n, m) => n + changedCount(m), 0); }
+function fmt(v) { return typeof v === "boolean" ? (v ? "on" : "off") : String(v); }
+
+function setValue(mod, p, v) {
+  const d = state.defaults[mod][p];
+  const o = (state.overrides[mod] = state.overrides[mod] || {});
+  if (v === d || (typeof v === "number" && !Number.isFinite(v))) delete o[p]; else o[p] = v;
+  if (!Object.keys(o).length) delete state.overrides[mod];
+  saveLocal();
+  refreshChrome();
+}
+
+let saveTimer;
+function saveLocal() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      await api("/api/overrides", { overrides: state.overrides });
+      flash("Saved on this computer");
+    } catch (e) { flash(e.message, true); }
+  }, 400);
+}
+
+// ---------- Firebase sign-in (only when the server has auth.config.json) ----------
+const FIREBASE_VERSION = "13.5.0";
+let fbAuth = null, fb = null;
+async function authHeader() {
+  if (!fbAuth || !fbAuth.currentUser) return {};
+  return { Authorization: "Bearer " + (await fbAuth.currentUser.getIdToken()) };
+}
+function showSignIn(message, signedIn) {
+  $("signin").hidden = false;
+  $("signinErr").textContent = message || "";
+  $("googleBtn").hidden = !!signedIn;
+  $("signinOutBtn").hidden = !signedIn;
+}
+async function setupAuth() {
+  const cfg = await fetch("/api/auth-config").then((r) => r.json());
+  if (!cfg.enabled) return false;
+  const appMod = await import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app.js`);
+  fb = await import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-auth.js`);
+  fbAuth = fb.getAuth(appMod.initializeApp(cfg.firebase));
+  $("googleBtn").onclick = async () => {
+    $("signinErr").textContent = "";
+    try { await fb.signInWithPopup(fbAuth, new fb.GoogleAuthProvider()); }
+    catch (e) { $("signinErr").textContent = e.code === "auth/popup-closed-by-user" ? "" : (e.message || String(e)); }
+  };
+  const signOut = async () => { await fb.signOut(fbAuth); };
+  $("signinOutBtn").onclick = signOut;
+  $("signOutBtn").onclick = signOut;
+  fb.onAuthStateChanged(fbAuth, (user) => {
+    $("signOutBtn").hidden = !user;
+    $("who").hidden = !user;
+    $("who").textContent = user ? user.email : "";
+    if (!user) { showSignIn(""); return; }
+    loadEditor();
+  });
+  return true;
+}
+
+async function api(url, body) {
+  const headers = Object.assign(body === undefined ? {} : { "Content-Type": "application/json" }, await authHeader());
+  const r = await fetch(url, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (j.signIn && fbAuth) showSignIn(j.error, !!fbAuth.currentUser);
+    throw new Error(j.error || ("Request failed " + r.status));
+  }
+  return j;
+}
+
+// ---------- History ----------
+const ACTIONS = { edit: "Edited", draft: "Sent to Studio", publish: "Published", settings: "Settings" };
+async function showHistory() {
+  $("histList").innerHTML = `<div class="empty">Loading…</div>`;
+  $("historyDlg").showModal();
+  try {
+    const { entries } = await api("/api/log?limit=300");
+    if (!entries.length) { $("histList").innerHTML = `<div class="empty">No changes logged yet.</div>`; return; }
+    $("histList").innerHTML = entries.map((e) => {
+      const when = new Date(e.time).toLocaleString();
+      const extra = [e.configVersion ? "config v" + e.configVersion : "", e.message ? "“" + esc(e.message) + "”" : "", e.note ? esc(e.note) : ""].filter(Boolean).join(" · ");
+      const list = (e.changes || []).slice(0, 60).map((c) => `<li>${esc(SECTIONS[c.module] || c.module)}: <code>${esc(c.path)}</code> ${esc(fmt(c.from))} → <b>${esc(fmt(c.to))}</b></li>`).join("");
+      const more = (e.changes || []).length > 60 ? `<li>…and ${(e.changes.length - 60)} more</li>` : "";
+      const none = e.changes && !e.changes.length && e.action !== "settings" ? `<li>No value differences from what was live</li>` : "";
+      return `<div class="entry"><div class="meta"><span class="tag ${e.action}">${ACTIONS[e.action] || esc(e.action)}</span><b>${esc(e.user)}</b><span class="when">${esc(when)}</span><span class="when">${extra}</span></div><ul>${list}${more}${none}</ul></div>`;
+    }).join("");
+  } catch (e) { $("histList").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+$("historyBtn").onclick = showHistory;
+let flashTimer;
+function flash(text, err) {
+  const m = $("msg"); m.textContent = text; m.className = "msg" + (err ? " err" : "");
+  clearTimeout(flashTimer); if (!err) flashTimer = setTimeout(() => (m.textContent = ""), 4000);
+}
+
+function renderNav() {
+  const nav = $("nav"); nav.innerHTML = "";
+  for (const mod of Object.keys(state.defaults)) {
+    const a = document.createElement("a");
+    a.className = mod === state.module ? "active" : "";
+    const c = changedCount(mod);
+    a.innerHTML = `<span>${SECTIONS[mod] || mod}</span><span class="count ${c ? "changed" : ""}">${c ? c + " changed" : Object.keys(state.defaults[mod]).length}</span>`;
+    a.onclick = () => { state.module = mod; $("search").value = ""; render(); };
+    nav.appendChild(a);
+  }
+}
+
+function render() {
+  renderNav();
+  const q = $("search").value.trim().toLowerCase();
+  const only = $("onlyChanged").checked;
+  const mods = q ? Object.keys(state.defaults) : [state.module];
+  const groups = new Map();
+  for (const mod of mods) {
+    for (const p of Object.keys(state.defaults[mod])) {
+      const changed = !!(state.overrides[mod] && p in state.overrides[mod]);
+      if (only && !changed) continue;
+      const sp = splitPath(p);
+      if (q && !(p.toLowerCase().includes(q) || sp.group.toLowerCase().includes(q) || sp.name.toLowerCase().includes(q) || (SECTIONS[mod] || "").toLowerCase().includes(q))) continue;
+      const key = (q ? (SECTIONS[mod] || mod) + " › " : "") + sp.group;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ mod, p, name: sp.name, changed });
+    }
+  }
+  const box = $("groups"); box.innerHTML = "";
+  if (!groups.size) { box.innerHTML = `<div class="empty">${only ? "No changed values here yet." : "Nothing matches that search."}</div>`; return; }
+  const sorted = [...groups.entries()].sort((a, b) => (a[0] === "General" ? -1 : b[0] === "General" ? 1 : a[0].localeCompare(b[0], undefined, { numeric: true })));
+  const openAll = !!q || only || sorted.length <= 6;
+  for (const [g, rows] of sorted) {
+    const det = document.createElement("details");
+    det.className = "group"; det.open = openAll || rows.some((r) => r.changed);
+    const ch = rows.filter((r) => r.changed).length;
+    det.innerHTML = `<summary>${esc(g)} <span class="sub">${rows.length} value${rows.length > 1 ? "s" : ""}${ch ? " · " + ch + " changed" : ""}</span></summary>`;
+    const grid = document.createElement("div"); grid.className = "rows";
+    rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    for (const r of rows) grid.appendChild(rowEl(r));
+    det.appendChild(grid); box.appendChild(det);
+  }
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function rowEl({ mod, p, name }) {
+  const d = state.defaults[mod][p];
+  const row = document.createElement("div");
+  const sync = () => { row.className = "row" + (state.overrides[mod] && p in state.overrides[mod] ? " changed" : ""); };
+  row.innerHTML = `<div class="name" title="${esc(mod + " · " + p)}"><div>${esc(name)}</div><small>default ${esc(fmt(d))}</small></div>`;
+  let input;
+  if (typeof d === "boolean") {
+    input = document.createElement("input"); input.type = "checkbox"; input.checked = value(mod, p);
+    input.onchange = () => { setValue(mod, p, input.checked); sync(); };
+  } else {
+    input = document.createElement("input"); input.type = "number"; input.step = "any"; input.value = value(mod, p);
+    input.onchange = () => {
+      if (input.value.trim() === "") input.value = d;
+      const v = Number(input.value);
+      if (!Number.isFinite(v)) { input.value = value(mod, p); return; }
+      setValue(mod, p, v); sync();
+    };
+  }
+  input.setAttribute("aria-label", name);
+  const reset = document.createElement("button"); reset.type = "button"; reset.className = "reset"; reset.textContent = "↺"; reset.title = "Back to default";
+  reset.onclick = () => { setValue(mod, p, d); if (typeof d === "boolean") input.checked = d; else input.value = d; sync(); };
+  row.appendChild(input); row.appendChild(reset); sync();
+  return row;
+}
+
+function sameOverrides(a, b) { return JSON.stringify(sortObj(a || {})) === JSON.stringify(sortObj(b || {})); }
+function sortObj(o) { if (!o || typeof o !== "object") return o; return Object.keys(o).sort().reduce((r, k) => ((r[k] = sortObj(o[k])), r), {}); }
+
+function refreshChrome() {
+  const n = totalChanges();
+  $("changeCount").textContent = n ? `${n} value${n > 1 ? "s" : ""} changed from the code defaults` : "No changes from the code defaults";
+  renderNav();
+  const pill = $("robloxPill"); const r = state.roblox;
+  if (!r) { pill.textContent = "Checking Roblox…"; pill.className = "pill"; }
+  else if (!r.connected) { pill.textContent = "Not connected: " + r.reason; pill.className = "pill warn"; }
+  else if (sameOverrides(r.published, state.overrides)) { pill.textContent = "Live game is up to date" + (r.publishedVersion ? " (config v" + r.publishedVersion + ")" : ""); pill.className = "pill ok"; }
+  else { pill.textContent = "Changes not live yet" + (r.draft && sameOverrides(r.draft, state.overrides) ? " · draft saved for Studio" : ""); pill.className = "pill warn"; }
+  const connected = r && r.connected;
+  $("draftBtn").disabled = !connected; $("publishBtn").disabled = !connected;
+}
+
+async function checkRoblox() {
+  try { state.roblox = await api("/api/roblox"); } catch (e) { state.roblox = { connected: false, reason: e.message }; }
+  refreshChrome();
+}
+
+function diffLines() {
+  const lines = [];
+  const pub = (state.roblox && state.roblox.published) || {};
+  const mods = new Set([...Object.keys(state.overrides), ...Object.keys(pub)]);
+  for (const mod of mods) {
+    const keys = new Set([...Object.keys(state.overrides[mod] || {}), ...Object.keys(pub[mod] || {})]);
+    for (const p of keys) {
+      const before = pub[mod] && p in pub[mod] ? pub[mod][p] : state.defaults[mod] && state.defaults[mod][p];
+      const after = value(mod, p);
+      if (before !== after) lines.push(`${SECTIONS[mod] || mod}: ${p}  ${fmt(before)} → ${fmt(after)}`);
+    }
+  }
+  return lines;
+}
+
+$("search").oninput = render;
+$("onlyChanged").onchange = render;
+$("resetModule").onclick = () => {
+  const mod = state.module; const c = changedCount(mod);
+  if (!c || !confirm(`Put all ${c} changed value(s) in "${SECTIONS[mod] || mod}" back to the code defaults?`)) return;
+  delete state.overrides[mod]; saveLocal(); render(); refreshChrome();
+};
+$("settingsBtn").onclick = () => { $("apiKey").value = ""; $("settingsDlg").showModal(); };
+$("settingsDlg").addEventListener("close", async () => {
+  if ($("settingsDlg").returnValue !== "save") return;
+  const body = { universeId: $("universeId").value };
+  if ($("apiKey").value.trim()) body.apiKey = $("apiKey").value.trim();
+  try { await api("/api/settings", body); flash("Settings saved"); } catch (e) { flash(e.message, true); }
+  state.roblox = null; refreshChrome(); checkRoblox();
+});
+$("draftBtn").onclick = async () => {
+  $("draftBtn").disabled = true; flash("Sending to Roblox…");
+  try { await api("/api/roblox/draft", { overrides: state.overrides }); flash("Draft saved. Press Play in Studio to test it; players don't see it yet."); }
+  catch (e) { flash(e.message, true); }
+  checkRoblox();
+};
+$("publishBtn").onclick = async () => {
+  await checkRoblox();
+  if (!state.roblox || !state.roblox.connected) return;
+  const lines = diffLines();
+  $("publishSummary").textContent = lines.length ? `${lines.length} value(s) will change in the live game. Running servers pick this up within about 5 minutes; no game publish is needed.` : "The live game already has these values. Publishing again changes nothing.";
+  $("publishList").textContent = lines.join("\n") || "(no differences)";
+  $("publishList").style.whiteSpace = "pre";
+  const other = state.roblox.otherStaged || [];
+  $("publishOther").hidden = !other.length;
+  $("publishOther").textContent = other.length ? `Someone also staged other config keys on Creator Hub (${other.join(", ")}). Publishing pushes those too.` : "";
+  $("publishMsg").value = "";
+  $("publishDlg").showModal();
+};
+$("publishDlg").addEventListener("close", async () => {
+  if ($("publishDlg").returnValue !== "publish") return;
+  $("publishBtn").disabled = true; flash("Publishing…");
+  try {
+    const r = await api("/api/roblox/publish", { overrides: state.overrides, message: $("publishMsg").value.trim() || "Blox Pier Stats Editor update" });
+    flash("Published" + (r.result && r.result.configVersion ? " as config v" + r.result.configVersion : "") + ". Live servers update within a few minutes.");
+  } catch (e) { flash(e.message, true); }
+  checkRoblox();
+});
+
+async function loadEditor() {
+  try {
+    const s = await api("/api/state");
+    $("signin").hidden = true;
+    state.defaults = s.defaults; state.overrides = s.overrides || {};
+    $("universeId").value = s.universeId;
+    render(); refreshChrome(); checkRoblox();
+  } catch (e) {
+    $("groups").innerHTML = `<div class="empty">Could not load values: ${esc(e.message)}</div>`;
+  }
+}
+
+(async () => {
+  try {
+    if (!(await setupAuth())) loadEditor(); // no sign-in configured: local-only mode
+  } catch (e) {
+    showSignIn("Could not start sign-in: " + (e.message || e));
+  }
+})();
+</script>
+</body>
+</html>
