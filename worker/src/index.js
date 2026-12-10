@@ -217,6 +217,42 @@ async function publishedOverrides(env) {
   if (pub.status >= 400) throw new HttpError(502, robloxError(pub));
   return { overrides: asOverrides((pub.json.entries || {})[CONFIG_KEY]), version: (pub.json.metadata && pub.json.metadata.configVersion) || null };
 }
+// What a game server should apply right now. Studio playtests use the staged draft when there is one.
+const gameConfigCache = {};
+async function gameConfig(env, mode) {
+  const hit = gameConfigCache[mode];
+  if (hit && Date.now() - hit.at < 2500) return hit.value;
+  const pub = await roblox(env, "GET", "");
+  if (pub.status >= 400 && pub.status !== 404) throw new HttpError(502, robloxError(pub));
+  let overrides = pub.status === 404 ? {} : asOverrides((pub.json.entries || {})[CONFIG_KEY]);
+  let source = "published";
+  if (mode === "studio") {
+    const draft = await roblox(env, "GET", "/draft");
+    if (draft.status >= 400 && draft.status !== 404) throw new HttpError(502, robloxError(draft));
+    const entries = draft.status === 404 ? {} : (draft.json.entries || {});
+    if (CONFIG_KEY in entries) { overrides = asOverrides(unwrap(entries[CONFIG_KEY])); source = "draft"; }
+  }
+  const text = JSON.stringify(sortDeep(overrides));
+  const value = { source, version: pub.status === 404 ? null : (pub.json.metadata && pub.json.metadata.configVersion) || null, hash: (await sha256(text)).slice(0, 16), overrides };
+  gameConfigCache[mode] = { at: Date.now(), value };
+  return value;
+}
+function sortDeep(o) { return o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o).sort().reduce((r, k) => ((r[k] = sortDeep(o[k])), r), {}) : o; }
+
+// Tells every running Blox Pier server to fetch the published values now (MessagingService topic).
+const REFRESH_TOPIC = "BloxPierLiveConfig";
+async function notifyLiveServers(env) {
+  const res = await fetch(`https://apis.roblox.com/cloud/v2/universes/${env.UNIVERSE_ID}:publishMessage`, {
+    method: "POST",
+    headers: { "x-api-key": env.ROBLOX_API_KEY || "", "Content-Type": "application/json" },
+    body: JSON.stringify({ topic: REFRESH_TOPIC, message: JSON.stringify({ refresh: true, at: Date.now() }) }),
+  });
+  if (res.ok) return;
+  const text = await res.text();
+  if (res.status === 401 || res.status === 403) throw new HttpError(502, "Roblox refused the API key for messaging (" + res.status + "). The key needs universe-messaging-service: publish for Blox Pier. " + text.slice(0, 200));
+  throw new HttpError(502, "Roblox answered " + res.status + " to the update message: " + text.slice(0, 200));
+}
+
 async function saveDraft(env, overrides) {
   const draft = await roblox(env, "GET", "/draft");
   if (draft.status >= 400 && draft.status !== 404) throw new HttpError(502, robloxError(draft));
@@ -267,6 +303,12 @@ async function handle(request, env) {
     }
     await logChange(env, "game server", "values", { note: `Value list updated from place version ${placeVersion}: ${added} new, ${removed} removed` });
     return { ok: true, stored: true, added, removed };
+  }
+
+  // Game servers fetch the values to apply (Studio playtests poll this; live servers on an "Update now" message).
+  if (request.method === "GET" && path === "/api/game-config") {
+    if (!env.INGEST_SECRET || request.headers.get("X-Ingest-Secret") !== env.INGEST_SECRET) throw new HttpError(403, "Bad ingest secret");
+    return await gameConfig(env, url.searchParams.get("mode") === "studio" ? "studio" : "live");
   }
 
   if (!path.startsWith("/api/")) throw new HttpError(404, "Not found");
@@ -320,6 +362,13 @@ async function handle(request, env) {
   }
   const playerResult = await handlePlayers(request, env, url, path, body, user.email, logChange);
   if (playerResult !== undefined) return playerResult;
+  if (request.method === "POST" && path === "/api/roblox/refresh-live") {
+    if (!env.ROBLOX_API_KEY) throw new HttpError(400, "ROBLOX_API_KEY is not set on the Worker.");
+    const live = await publishedOverrides(env);
+    await notifyLiveServers(env);
+    await logChange(env, user.email, "refresh", { note: "Told live servers to load config v" + (live.version || "?") + " now", configVersion: live.version });
+    return { ok: true, configVersion: live.version };
+  }
   if (request.method === "POST" && path === "/api/settings") {
     throw new HttpError(400, "On the hosted editor the Roblox key is a Cloudflare Worker secret. Change it with: npx wrangler secret put ROBLOX_API_KEY");
   }

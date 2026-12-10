@@ -131,6 +131,7 @@
   <button class="ghost" id="historyBtn">History</button>
   <button class="ghost values-only" id="settingsBtn">Settings</button>
   <button class="primary values-only" id="draftBtn" title="Saves your changes to Roblox as a draft. Studio playtests use drafts; players do not see them yet.">Send to Studio (draft)</button>
+  <button class="ghost values-only" id="refreshBtn" title="Tells every running game server to load the published values now, instead of within about 5 minutes.">Update live servers now</button>
   <button class="live values-only" id="publishBtn" title="Makes your changes live in the real game within a few minutes.">Publish to game</button>
 </header>
 <main>
@@ -398,7 +399,7 @@ async function api(url, body) {
 }
 
 // ---------- History ----------
-const ACTIONS = { edit: "Edited", draft: "Sent to Studio", publish: "Published", settings: "Settings", player: "Player save", leaderboard: "Leaderboard", values: "Value list" };
+const ACTIONS = { edit: "Edited", draft: "Sent to Studio", publish: "Published", settings: "Settings", refresh: "Live update", player: "Player save", leaderboard: "Leaderboard", values: "Value list" };
 async function showHistory() {
   $("histList").innerHTML = `<div class="empty">Loading…</div>`;
   $("historyDlg").showModal();
@@ -410,7 +411,7 @@ async function showHistory() {
       const extra = [e.configVersion ? "config v" + e.configVersion : "", e.message ? "“" + esc(e.message) + "”" : "", e.note ? esc(e.note) : ""].filter(Boolean).join(" · ");
       const list = (e.changes || []).slice(0, 60).map((c) => `<li>${esc(sectionName(c.module))}: <code>${esc(c.path)}</code> ${esc(fmt(c.from))} → <b>${esc(fmt(c.to))}</b></li>`).join("");
       const more = (e.changes || []).length > 60 ? `<li>…and ${(e.changes.length - 60)} more</li>` : "";
-      const none = e.changes && !e.changes.length && !["settings", "values"].includes(e.action) ? `<li>No value differences from what was live</li>` : "";
+      const none = e.changes && !e.changes.length && !["settings", "values", "refresh"].includes(e.action) ? `<li>No value differences from what was live</li>` : "";
       return `<div class="entry"><div class="meta"><span class="tag ${e.action}">${ACTIONS[e.action] || esc(e.action)}</span><b>${esc(e.user)}</b><span class="when">${esc(when)}</span><span class="when">${extra}</span></div><ul>${list}${more}${none}</ul></div>`;
     }).join("");
   } catch (e) { $("histList").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
@@ -510,7 +511,7 @@ function refreshChrome() {
   else if (sameOverrides(r.published, state.overrides)) { pill.textContent = "Live game is up to date" + (r.publishedVersion ? " (config v" + r.publishedVersion + ")" : ""); pill.className = "pill ok"; }
   else { pill.textContent = "Changes not live yet" + (r.draft && sameOverrides(r.draft, state.overrides) ? " · draft saved for Studio" : ""); pill.className = "pill warn"; }
   const connected = r && r.connected;
-  $("draftBtn").disabled = !connected; $("publishBtn").disabled = !connected;
+  $("draftBtn").disabled = !connected; $("publishBtn").disabled = !connected; $("refreshBtn").disabled = !connected;
 }
 
 async function checkRoblox() {
@@ -550,7 +551,7 @@ $("settingsDlg").addEventListener("close", async () => {
 });
 $("draftBtn").onclick = async () => {
   $("draftBtn").disabled = true; flash("Sending to Roblox…");
-  try { await api("/api/roblox/draft", { overrides: state.overrides }); flash("Draft saved. Press Play in Studio to test it; players don't see it yet."); }
+  try { await api("/api/roblox/draft", { overrides: state.overrides }); flash("Draft saved. A running Studio playtest picks it up within a few seconds; players don't see it."); }
   catch (e) { flash(e.message, true); }
   checkRoblox();
 };
@@ -567,12 +568,19 @@ $("publishBtn").onclick = async () => {
   $("publishMsg").value = "";
   $("publishDlg").showModal();
 };
+$("refreshBtn").onclick = async () => {
+  if (!confirm("Tell every running Blox Pier server to load the published values now? Fights already in progress keep their old values.")) return;
+  $("refreshBtn").disabled = true; flash("Sending update to live servers…");
+  try { const r = await api("/api/roblox/refresh-live", {}); flash("Live servers told to load config v" + (r.configVersion || "?") + ". They apply it within a few seconds."); }
+  catch (e) { flash(e.message, true); }
+  $("refreshBtn").disabled = false;
+};
 $("publishDlg").addEventListener("close", async () => {
   if ($("publishDlg").returnValue !== "publish") return;
   $("publishBtn").disabled = true; flash("Publishing…");
   try {
     const r = await api("/api/roblox/publish", { overrides: state.overrides, message: $("publishMsg").value.trim() || "Blox Pier Stats Editor update" });
-    flash("Published" + (r.result && r.result.configVersion ? " as config v" + r.result.configVersion : "") + ". Live servers update within a few minutes.");
+    flash("Published" + (r.result && r.result.configVersion ? " as config v" + r.result.configVersion : "") + ". Live servers update within a few minutes, or press Update live servers now.");
   } catch (e) { flash(e.message, true); }
   checkRoblox();
 });
