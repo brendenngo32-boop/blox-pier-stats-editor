@@ -35,7 +35,7 @@ The same page also runs online, so you can edit from any computer or phone:
 One-time setup:
 
 1. **GitHub Pages:** repo **Settings → Pages → Deploy from a branch → `main` / `/docs`**. (Free accounts need the repo to be public. No secrets are in it.)
-2. **Firebase:** create a project, turn on **Authentication → Google**, add a Web app, and add `brendenngo32-boop.github.io` under **Authentication → Settings → Authorized domains**. Put the web config in `worker/wrangler.toml` (`FIREBASE_CONFIG`) and the allowed emails in `ALLOWED_EMAILS`.
+2. **Firebase:** create a project, turn on **Authentication → Google**, add a Web app, and add `brendenngo32-boop.github.io` under **Authentication → Settings → Authorized domains**. Put the web config in `worker/wrangler.toml` (`FIREBASE_CONFIG`). The allowed Google emails are a Worker secret so they stay out of the public repo: `npx wrangler secret put ALLOWED_EMAILS` (comma separated).
 3. **Cloudflare** (in the `worker` folder):
    ```
    npm install

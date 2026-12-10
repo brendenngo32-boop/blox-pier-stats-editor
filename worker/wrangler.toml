@@ -1,21 +1,22 @@
 name = "blox-pier-stats-editor"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
 
 [vars]
 UNIVERSE_ID = "10781725568"
-# Google emails allowed to use the editor, comma separated
-ALLOWED_EMAILS = ""
 # The GitHub Pages address of the site (localhost is always allowed for testing)
 ALLOWED_ORIGINS = "https://brendenngo32-boop.github.io"
 # Firebase web config from the Firebase console (public, not secret)
-FIREBASE_CONFIG = '{"apiKey":"","authDomain":"","projectId":"","appId":""}'
+FIREBASE_CONFIG = '{"apiKey":"AIzaSyCxputLpGQNlIuXQPcqOXTkgaDgqbXAxfI","authDomain":"fishing-game-roblox-afaa3.firebaseapp.com","projectId":"fishing-game-roblox-afaa3","appId":"1:1019041658858:web:1d6b2f99f95dd481d76493"}'
 
 [[d1_databases]]
 binding = "DB"
 database_name = "blox-pier-stats-editor"
-database_id = "REPLACE_AFTER_wrangler_d1_create"
+database_id = "2278b8c2-a635-4165-a8e2-0cdb7755b55b"
 
 # Secrets (not in this file):
 #   npx wrangler secret put ROBLOX_API_KEY
 #   npx wrangler secret put INGEST_SECRET
+#   npx wrangler secret put ALLOWED_EMAILS   (Google emails allowed to edit, comma separated; kept secret so the public repo has no emails)
