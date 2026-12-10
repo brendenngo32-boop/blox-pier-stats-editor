@@ -71,13 +71,36 @@ export async function verifyIdToken(token, projectId, keysOverride) {
   return payload;
 }
 
+const emailCache = new Map(); // uid -> { email, expires }
+async function googleEmailFor(idToken, uid, apiKey) {
+  const hit = emailCache.get(uid);
+  if (hit && hit.expires > Date.now()) return hit.email;
+  if (!apiKey) return "";
+  const res = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(apiKey), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ idToken }),
+  });
+  if (!res.ok) return "";
+  const data = await res.json();
+  const user = (data.users || [])[0] || {};
+  if (user.localId !== uid) return "";
+  const google = (user.providerUserInfo || []).find((p) => p.providerId === "google.com");
+  const email = String((google && google.email) || "").toLowerCase();
+  if (email) emailCache.set(uid, { email, expires: Date.now() + 10 * 60 * 1000 });
+  return email;
+}
+
 async function currentUser(request, env) {
   const fb = firebaseConfig(env);
   if (!fb.projectId) throw new HttpError(500, "FIREBASE_CONFIG is not set on the Worker");
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const payload = await verifyIdToken(token, fb.projectId);
-  const email = String(payload.email || "").toLowerCase();
   const provider = (payload.firebase && payload.firebase.sign_in_provider) || "unknown";
+  let email = String(payload.email || "").toLowerCase();
+  // When the Firebase project keeps one account per provider, the token carries no email claim.
+  // Ask Firebase for the Google identity behind this (already verified) token instead.
+  if (!email && provider === "google.com") email = await googleEmailFor(token, payload.sub, fb.apiKey);
   // Google accounts only sign in with an address Google has confirmed, so a google.com sign-in counts as verified.
   const verified = payload.email_verified === true || provider === "google.com";
   if (!email) throw new HttpError(403, "This sign-in has no email address (signed in with " + provider + ").", { signIn: true });
