@@ -263,7 +263,7 @@ let state = { defaults: {}, overrides: {}, roblox: null, module: "FishingConfig"
 
 // ---------- info tooltips ----------
 // Field tips match "Module path" (path with list indexes like [3]). Group tips show on a section header.
-const TIER_USE = "Which fish use which tier: Common 1, Uncommon 2, Rare 3, Epic 5, Legendary 7, Mythic 8 (set by rarity in the RegularFight script). Breakwater Shark and Mega Catfish use tier 4 (their own Difficulty value). Tiers 6, 9 and 10 aren't used by anything right now.";
+const TIER_USE = "Each fish uses the tier in its own Fight Tier value (Fish species & spawns). By default that follows rarity: Common 1, Uncommon 2, Rare 3, Epic 5, Legendary 7, Mythic 8. Breakwater Shark and Mega Catfish use tier 4 (their Difficulty value). Tiers 6, 9 and 10 are free until you point a fish at them.";
 const INFO = [
   { re: /^FishingConfig DifficultyTiers\[\d+\]\.TargetSpeedDeg$/, text: "How fast the fish's zone moves around the reel ring, in degrees per second. Higher is harder to keep up with. Fish attacks speed it up (Dart, Surge, Power), and higher fish levels add up to 15%. The player's cursor moves at 210°/s (MINIGAME_PLAYER_SPEED_DEG), so speeds close to that are very hard." },
   { re: /^FishingConfig DifficultyTiers\[\d+\]\.TargetArcWidthDeg$/, text: "How wide the fish's zone is, in degrees of the ring. The player reels in while their cursor is inside it; outside it, progress drains after a short grace period. Smaller is harder." },
@@ -271,7 +271,8 @@ const INFO = [
   { re: /^FishingConfig DifficultyTiers\[\d+\]\.MaxTurnInterval$/, text: "Longest time in seconds before the fish reverses direction. Each turn happens at a random time between Min and Max turn interval. Keep it above Min turn interval." },
   { re: /^FishingConfig DifficultyTiers\[\d+\]\.AccelerationDeg$/, text: "How quickly the zone can speed up, slow down or reverse, in degrees per second per second. Higher makes sudden, snappy reversals; lower makes smooth turns the player can see coming. Feint attacks multiply it by 2.5." },
   { re: /^FishingConfig DifficultyTiers\[\d+\]\.FishResistance$/, text: "Only changes how far the rod bends during a fight, not how hard the fight is. Tier 1's value counts as a straight rod and tier 10's as a full bend. Regular fish bend by their own strength and bosses always bend fully, so the values for tiers 2 to 9 aren't used right now." },
-  { re: /^FishConfig Species\.[^.]+\.Difficulty$/, text: "Doesn't change how hard this fish is to reel in. The game only uses it to order fish that have the same catch chance in odds lists. Fight difficulty comes from the fish's rarity (its difficulty tier), its weight, its mutation and its level." },
+  { re: /^FishConfig Species\.[^.]+\.Difficulty$/, text: "Doesn't change how hard this fish is to reel in. The game only uses it to order fish that have the same catch chance in odds lists. To change the fight, use this fish's Fight Tier." },
+  { re: /^FishConfig Species\.[^.]+\.FightTier$/, text: "Which Difficulty Tier (1 to 10, under Fishing & gear) this fish's reeling minigame uses. It starts at the rarity default: Common 1, Uncommon 2, Rare 3, Epic 5, Legendary 7, Mythic 8. Lower is easier. Its weight, mutation and level still make it a bit harder on top." },
 ];
 const GROUP_INFO = [
   { re: /^FishingConfig DifficultyTiers\[/, text: "Difficulty tiers set how the reeling minigame behaves. " + TIER_USE },
