@@ -86,20 +86,48 @@
   .hist .when { color: var(--muted); font-size: 12px; }
   .hist ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
   .hist li code { font-family: Consolas, monospace; font-size: 12px; }
+  .tabs { display: flex; gap: 4px; background: rgba(255,255,255,.08); border-radius: 10px; padding: 3px; }
+  .tabs button { background: transparent; color: #d6e6f3; border: 0; padding: 6px 12px; border-radius: 8px; }
+  .tabs button.on { background: #fff; color: var(--navy); font-weight: 600; }
+  .view { flex: 1; overflow-y: auto; padding: 16px 24px 40px; }
+  .view[hidden], body.other-view main, body.other-view footer, body.other-view .values-only { display: none !important; }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 2px; color: var(--navy); font-size: 17px; }
+  .card .meta { color: var(--muted); font-size: 13px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .badge { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: #eee; color: #444; }
+  .badge.online { background: #fde2cf; color: var(--warn); } .badge.offline { background: #dcefe3; color: var(--ok); }
+  .prow { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid #f1ece1; }
+  .prow.changed { background: var(--wood-soft); }
+  .prow .k { flex: 1; min-width: 0; font-family: Consolas, monospace; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow input[type=number], .prow input[type=text] { width: 220px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .prow input[type=number] { width: 130px; text-align: right; }
+  .prow input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--teal); }
+  .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .bar input[type=search], .bar select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--paper); }
+  .bar input[type=search] { flex: 1; min-width: 220px; max-width: 420px; }
+  table.board { width: 100%; border-collapse: collapse; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  table.board th, table.board td { padding: 8px 12px; border-bottom: 1px solid #f1ece1; text-align: left; }
+  table.board th { background: var(--cream); color: var(--muted); font-weight: 600; font-size: 12px; }
+  table.board td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.board td.act { text-align: right; white-space: nowrap; }
+  table.board td.act button { padding: 4px 10px; font-size: 12px; }
+  #jsonText { width: 100%; height: 50vh; font: 12px Consolas, monospace; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  #playerSaveDlg, #jsonDlg { width: min(760px, 94vw); }
   .note { background: #fff4e6; border: 1px solid #f1c99b; padding: 8px 12px; border-radius: 8px; color: #7a4114; font-size: 13px; }
 </style>
 </head>
 <body>
 <header>
   <h1>Blox Pier <span>Stats Editor</span></h1>
-  <span class="pill" id="robloxPill">Checking Roblox…</span>
+  <div class="tabs" role="tablist"><button class="on" data-view="values">Game values</button><button data-view="players">Players</button><button data-view="boards">Leaderboards</button></div>
+  <span class="pill values-only" id="robloxPill">Checking Roblox…</span>
   <span class="spacer"></span>
   <span class="who" id="who" hidden></span>
   <button class="ghost" id="signOutBtn" hidden>Sign out</button>
   <button class="ghost" id="historyBtn">History</button>
-  <button class="ghost" id="settingsBtn">Settings</button>
-  <button class="primary" id="draftBtn" title="Saves your changes to Roblox as a draft. Studio playtests use drafts; players do not see them yet.">Send to Studio (draft)</button>
-  <button class="live" id="publishBtn" title="Makes your changes live in the real game within a few minutes.">Publish to game</button>
+  <button class="ghost values-only" id="settingsBtn">Settings</button>
+  <button class="primary values-only" id="draftBtn" title="Saves your changes to Roblox as a draft. Studio playtests use drafts; players do not see them yet.">Send to Studio (draft)</button>
+  <button class="live values-only" id="publishBtn" title="Makes your changes live in the real game within a few minutes.">Publish to game</button>
 </header>
 <main>
   <nav id="nav"></nav>
@@ -113,6 +141,24 @@
     <div id="groups"></div>
   </section>
 </main>
+<section class="view" id="playersView" hidden>
+  <div class="bar">
+    <input type="search" id="playerQuery" placeholder="Roblox username or user ID">
+    <button class="primary" id="playerFind">Look up</button>
+    <span class="spacer"></span>
+    <button id="playerJson" hidden>Edit as JSON</button>
+    <button id="playerDiscard" hidden>Discard changes</button>
+    <button class="live" id="playerSave" hidden disabled>Save changes</button>
+  </div>
+  <div id="playerOut"><div class="empty">Look up a player to see and edit their saved progress. Edits are only allowed while they're not in the game, so the game's own save can't overwrite them.</div></div>
+</section>
+<section class="view" id="boardsView" hidden>
+  <div class="bar">
+    <select id="boardSelect"></select>
+    <button id="boardReload">Refresh</button>
+  </div>
+  <div id="boardOut"></div>
+</section>
 <footer><span id="changeCount">No changes</span><span class="msg" id="msg"></span><span class="spacer"></span><span id="listSource" style="opacity:.75"></span></footer>
 
 <dialog id="settingsDlg">
@@ -155,6 +201,32 @@
       <div class="hist" id="histList"></div>
     </div>
     <div class="actions"><button value="close">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="playerSaveDlg">
+  <form method="dialog">
+    <div class="body">
+      <h2>Save this player's progress?</h2>
+      <p id="playerSaveSummary"></p>
+      <div class="changes-list" id="playerSaveList" style="white-space:pre"></div>
+      <label for="playerReason">Why? (goes in History)</label>
+      <input type="text" id="playerReason" placeholder="e.g. Refund for lost catch after the 12/10 bug">
+      <label id="confirmInGameRow" hidden><input type="checkbox" id="confirmInGame"> They're in a game, but not Blox Pier</label>
+    </div>
+    <div class="actions"><button value="cancel">Cancel</button><button class="live" value="save">Save to Roblox</button></div>
+  </form>
+</dialog>
+
+<dialog id="jsonDlg">
+  <form method="dialog">
+    <div class="body">
+      <h2>Edit save as JSON</h2>
+      <p>For adding or removing items. Changes apply to the form; nothing is saved until you press Save changes.</p>
+      <textarea id="jsonText" spellcheck="false"></textarea>
+      <div class="err" id="jsonErr" style="color:var(--warn)"></div>
+    </div>
+    <div class="actions"><button value="cancel">Cancel</button><button class="primary" value="apply" id="jsonApply">Apply</button></div>
   </form>
 </dialog>
 
@@ -279,7 +351,7 @@ async function api(url, body) {
 }
 
 // ---------- History ----------
-const ACTIONS = { edit: "Edited", draft: "Sent to Studio", publish: "Published", settings: "Settings" };
+const ACTIONS = { edit: "Edited", draft: "Sent to Studio", publish: "Published", settings: "Settings", player: "Player save", leaderboard: "Leaderboard", values: "Value list" };
 async function showHistory() {
   $("histList").innerHTML = `<div class="empty">Loading…</div>`;
   $("historyDlg").showModal();
@@ -291,7 +363,7 @@ async function showHistory() {
       const extra = [e.configVersion ? "config v" + e.configVersion : "", e.message ? "“" + esc(e.message) + "”" : "", e.note ? esc(e.note) : ""].filter(Boolean).join(" · ");
       const list = (e.changes || []).slice(0, 60).map((c) => `<li>${esc(sectionName(c.module))}: <code>${esc(c.path)}</code> ${esc(fmt(c.from))} → <b>${esc(fmt(c.to))}</b></li>`).join("");
       const more = (e.changes || []).length > 60 ? `<li>…and ${(e.changes.length - 60)} more</li>` : "";
-      const none = e.changes && !e.changes.length && e.action !== "settings" ? `<li>No value differences from what was live</li>` : "";
+      const none = e.changes && !e.changes.length && !["settings", "values"].includes(e.action) ? `<li>No value differences from what was live</li>` : "";
       return `<div class="entry"><div class="meta"><span class="tag ${e.action}">${ACTIONS[e.action] || esc(e.action)}</span><b>${esc(e.user)}</b><span class="when">${esc(when)}</span><span class="when">${extra}</span></div><ul>${list}${more}${none}</ul></div>`;
     }).join("");
   } catch (e) { $("histList").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
@@ -453,6 +525,189 @@ $("publishDlg").addEventListener("close", async () => {
   } catch (e) { flash(e.message, true); }
   checkRoblox();
 });
+
+// ---------- views ----------
+let currentView = "values";
+document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
+function showView(v) {
+  currentView = v;
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
+  document.body.classList.toggle("other-view", v !== "values");
+  $("playersView").hidden = v !== "players";
+  $("boardsView").hidden = v !== "boards";
+  if (v === "boards" && !$("boardSelect").options.length) loadBoards();
+  if (v === "players") $("playerQuery").focus();
+}
+
+// ---------- players ----------
+let player = null; // { user, value, etag, original, presence, lock, savedAt }
+const PRESENCE = { 0: ["Offline", "offline"], 1: ["On the website", "offline"], 2: ["In a game", "online"], 3: ["In Studio", "offline"] };
+function clone(v) { return JSON.parse(JSON.stringify(v)); }
+function leafRows(v, path, out) {
+  if (v && typeof v === "object") {
+    const keys = Array.isArray(v) ? v.map((_, i) => i) : Object.keys(v).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    if (!keys.length) out.push({ path, empty: true, kind: Array.isArray(v) ? "[]" : "{}" });
+    for (const k of keys) leafRows(v[k], Array.isArray(v) ? path.concat([Number(k)]) : path.concat([k]), out);
+  } else out.push({ path, v });
+  return out;
+}
+function pathText(p) { return p.map((k, i) => (typeof k === "number" ? "[" + (k + 1) + "]" : (i ? "." : "") + k)).join(""); }
+function getAt(obj, p) { return p.reduce((o, k) => (o == null ? undefined : o[k]), obj); }
+function setAt(obj, p, v) { const last = p[p.length - 1]; const parent = getAt(obj, p.slice(0, -1)); parent[last] = v; }
+function playerDiff() {
+  const a = leafRows(player.original, [], []), b = leafRows(player.value, [], []);
+  const am = new Map(a.map((r) => [pathText(r.path), r.v])), bm = new Map(b.map((r) => [pathText(r.path), r.v]));
+  const lines = [];
+  for (const k of new Set([...am.keys(), ...bm.keys()])) {
+    const x = am.has(k) ? am.get(k) : "(none)", y = bm.has(k) ? bm.get(k) : "(none)";
+    if (JSON.stringify(x) !== JSON.stringify(y)) lines.push(k + "  " + fmt(x) + " → " + fmt(y));
+  }
+  return lines;
+}
+function syncPlayerButtons() {
+  const n = player && player.found ? playerDiff().length : 0;
+  $("playerSave").disabled = !n;
+  $("playerSave").textContent = n ? "Save " + n + " change" + (n > 1 ? "s" : "") : "Save changes";
+  $("playerDiscard").hidden = !n;
+}
+function renderPlayer() {
+  const p = player, out = $("playerOut");
+  const pres = p.presence ? PRESENCE[p.presence.type] || ["Unknown", ""] : ["Status unknown", ""];
+  const lockText = p.lock && p.lock.locked ? '<span class="badge online">Save is in use by a live server</span>' : "";
+  out.innerHTML = `<div class="card"><h3>${esc(p.user.displayName || p.user.name)} <span style="color:var(--muted);font-weight:400">@${esc(p.user.name)}</span></h3>
+    <div class="meta"><span>User ID ${p.user.id}</span><span class="badge ${pres[1]}">${pres[0]}</span>${lockText}${p.savedAt ? "<span>Last saved " + esc(new Date(p.savedAt).toLocaleString()) + "</span>" : ""}</div></div>`;
+  $("playerJson").hidden = !p.found; $("playerSave").hidden = !p.found;
+  if (!p.found) { out.insertAdjacentHTML("beforeend", '<div class="empty">This player has no Blox Pier save yet.</div>'); syncPlayerButtons(); return; }
+  if (!p.value || typeof p.value !== "object") { out.insertAdjacentHTML("beforeend", '<div class="empty">This save is not a table. Use Edit as JSON.</div>'); syncPlayerButtons(); return; }
+  const groups = new Map();
+  for (const r of leafRows(p.value, [], [])) {
+    const g = r.path.length > 1 ? String(r.path[0]) : "General";
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(r);
+  }
+  const q = ($("playerFilter") && $("playerFilter").value || "").toLowerCase();
+  out.insertAdjacentHTML("beforeend", '<div class="bar"><input type="search" id="playerFilter" placeholder="Filter fields, e.g. coins, rod, level"></div>');
+  $("playerFilter").value = q;
+  $("playerFilter").oninput = () => { const pos = $("playerFilter").selectionStart; renderPlayer(); $("playerFilter").focus(); $("playerFilter").setSelectionRange(pos, pos); };
+  const sorted = [...groups.entries()].sort((a, b) => (a[0] === "General" ? -1 : b[0] === "General" ? 1 : a[0].localeCompare(b[0])));
+  for (const [g, rows] of sorted) {
+    const shown = rows.filter((r) => !q || pathText(r.path).toLowerCase().includes(q));
+    if (!shown.length) continue;
+    const det = document.createElement("details"); det.className = "group"; det.open = !!q || g === "General" || shown.length <= 12;
+    det.innerHTML = `<summary>${esc(g === "General" ? "General" : human(g))} <span class="sub">${rows.length} field${rows.length > 1 ? "s" : ""}</span></summary>`;
+    const box = document.createElement("div");
+    for (const r of shown.slice(0, 400)) box.appendChild(playerRow(r));
+    if (shown.length > 400) box.insertAdjacentHTML("beforeend", `<div class="empty">${shown.length - 400} more fields. Use the filter or Edit as JSON.</div>`);
+    det.appendChild(box); out.appendChild(det);
+  }
+  syncPlayerButtons();
+}
+function playerRow(r) {
+  const row = document.createElement("div"); row.className = "prow";
+  const label = pathText(r.path);
+  const orig = getAt(player.original, r.path);
+  const sync = () => row.classList.toggle("changed", JSON.stringify(getAt(player.value, r.path)) !== JSON.stringify(orig));
+  row.innerHTML = `<div class="k" title="${esc(label)}">${esc(label)}</div>`;
+  if (r.empty) { row.insertAdjacentHTML("beforeend", `<small style="color:var(--muted)">empty ${r.kind}</small>`); return row; }
+  let input;
+  if (typeof r.v === "boolean") {
+    input = document.createElement("input"); input.type = "checkbox"; input.checked = r.v;
+    input.onchange = () => { setAt(player.value, r.path, input.checked); sync(); syncPlayerButtons(); };
+  } else if (typeof r.v === "number") {
+    input = document.createElement("input"); input.type = "number"; input.step = "any"; input.value = r.v;
+    input.onchange = () => { const v = Number(input.value); if (input.value.trim() === "" || !Number.isFinite(v)) { input.value = getAt(player.value, r.path); return; } setAt(player.value, r.path, v); sync(); syncPlayerButtons(); };
+  } else if (r.v === null) {
+    row.insertAdjacentHTML("beforeend", '<small style="color:var(--muted)">empty</small>'); return row;
+  } else {
+    input = document.createElement("input"); input.type = "text"; input.value = r.v;
+    input.onchange = () => { setAt(player.value, r.path, input.value); sync(); syncPlayerButtons(); };
+  }
+  input.setAttribute("aria-label", label);
+  row.appendChild(input); sync();
+  return row;
+}
+async function lookupPlayer() {
+  const q = $("playerQuery").value.trim(); if (!q) return;
+  if (player && playerDiff().length && !confirm("Discard your unsaved changes to " + player.user.name + "?")) return;
+  $("playerOut").innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const r = await api("/api/players/lookup?q=" + encodeURIComponent(q));
+    player = Object.assign(r, { original: clone(r.value), value: clone(r.value) });
+    renderPlayer();
+  } catch (e) { player = null; $("playerOut").innerHTML = `<div class="empty">${esc(e.message)}</div>`; $("playerSave").hidden = $("playerJson").hidden = $("playerDiscard").hidden = true; }
+}
+$("playerFind").onclick = lookupPlayer;
+$("playerQuery").onkeydown = (e) => { if (e.key === "Enter") lookupPlayer(); };
+$("playerDiscard").onclick = () => { player.value = clone(player.original); renderPlayer(); };
+$("playerJson").onclick = () => { $("jsonText").value = JSON.stringify(player.value, null, 2); $("jsonErr").textContent = ""; $("jsonDlg").showModal(); };
+$("jsonApply").onclick = (e) => {
+  try { player.value = JSON.parse($("jsonText").value); } catch (err) { e.preventDefault(); $("jsonErr").textContent = "Not valid JSON: " + err.message; return; }
+  setTimeout(renderPlayer);
+};
+$("playerSave").onclick = () => {
+  const lines = playerDiff();
+  const online = player.presence && player.presence.type === 2;
+  $("playerSaveSummary").textContent = `${lines.length} field(s) will change in ${player.user.name}'s save.` + (online ? " They're in a game right now." : "");
+  $("playerSaveList").textContent = lines.join("\n");
+  $("playerReason").value = ""; $("confirmInGame").checked = false; $("confirmInGameRow").hidden = !online;
+  $("playerSaveDlg").showModal();
+};
+$("playerSaveDlg").addEventListener("close", async () => {
+  if ($("playerSaveDlg").returnValue !== "save") return;
+  const reason = $("playerReason").value.trim();
+  if (!reason) { alert("Add a short reason; it goes in History."); return; }
+  $("playerSave").disabled = true;
+  try {
+    await api("/api/players/save", { userId: player.user.id, etag: player.etag, value: player.value, reason, confirmInGame: $("confirmInGame").checked });
+    alert("Saved. " + player.user.name + " gets the new values the next time they join.");
+    $("playerQuery").value = String(player.user.id); player.original = clone(player.value); await lookupPlayer();
+  } catch (e) { alert(e.message); syncPlayerButtons(); }
+});
+
+// ---------- leaderboards ----------
+let board = { id: null, rows: [], next: null };
+async function loadBoards() {
+  try {
+    const { boards } = await api("/api/leaderboards");
+    $("boardSelect").innerHTML = boards.map((b) => `<option value="${esc(b.id)}">${esc(b.label)}</option>`).join("");
+    if (!boards.length) { $("boardOut").innerHTML = '<div class="empty">No leaderboards set up yet.</div>'; return; }
+    openBoard(boards[0].id);
+  } catch (e) { $("boardOut").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+async function openBoard(id, more) {
+  if (!more) { board = { id, rows: [], next: null }; $("boardOut").innerHTML = '<div class="empty">Loading…</div>'; }
+  try {
+    const r = await api("/api/leaderboards/list?board=" + encodeURIComponent(id) + (more && board.next ? "&pageToken=" + encodeURIComponent(board.next) : ""));
+    board.rows = board.rows.concat(r.rows); board.next = r.nextPageToken;
+    renderBoard();
+  } catch (e) { $("boardOut").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+function renderBoard() {
+  if (!board.rows.length) { $("boardOut").innerHTML = '<div class="empty">This leaderboard is empty.</div>'; return; }
+  $("boardOut").innerHTML = `<table class="board"><thead><tr><th>#</th><th>Player</th><th style="text-align:right">Value</th><th></th></tr></thead><tbody>${board.rows.map((r, i) =>
+    `<tr><td>${i + 1}</td><td>${r.name ? esc(r.displayName || r.name) + ' <span style="color:var(--muted)">@' + esc(r.name) + "</span>" : esc(r.id)}</td><td class="num">${r.value.toLocaleString()}</td><td class="act"><button data-i="${i}" data-a="open">Player</button> <button data-i="${i}" data-a="edit">Change</button> <button data-i="${i}" data-a="remove">Remove</button></td></tr>`).join("")}</tbody></table>` +
+    (board.next ? '<div style="text-align:center;margin:12px"><button id="boardMore">Load more</button></div>' : "");
+  if ($("boardMore")) $("boardMore").onclick = () => openBoard(board.id, true);
+  $("boardOut").querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => boardAction(board.rows[Number(b.dataset.i)], b.dataset.a)));
+}
+async function boardAction(row, action) {
+  const who = row.name || row.id;
+  if (action === "open") { showView("players"); $("playerQuery").value = row.id; lookupPlayer(); return; }
+  let value;
+  if (action === "edit") {
+    const v = prompt(`New value for ${who} (now ${row.value}):`, String(row.value));
+    if (v === null) return; value = Number(v);
+    if (!Number.isFinite(value)) { alert("That isn't a number."); return; }
+  } else if (!confirm(`Remove ${who} from this leaderboard?`)) return;
+  const reason = prompt("Why? (goes in History)", action === "remove" ? "Cheating" : "");
+  if (!reason) return;
+  try {
+    await api("/api/leaderboards/edit", { board: board.id, entryId: row.id, value, remove: action === "remove", reason });
+    openBoard(board.id);
+  } catch (e) { alert(e.message); }
+}
+$("boardSelect").onchange = () => openBoard($("boardSelect").value);
+$("boardReload").onclick = () => board.id && openBoard(board.id);
 
 async function loadEditor() {
   try {

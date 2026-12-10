@@ -9,6 +9,7 @@
 // Vars (wrangler.toml):           UNIVERSE_ID, ALLOWED_EMAILS, ALLOWED_ORIGINS, FIREBASE_CONFIG
 
 import bundledDefaults from "../../defaults.json";
+import { HttpError, handlePlayers } from "./players.js";
 
 const CONFIG_KEY = "BloxPierOverrides";
 
@@ -24,9 +25,6 @@ function corsHeaders(env, request) {
 }
 function json(body, status, extra) {
   return new Response(JSON.stringify(body), { status: status || 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, extra || {}) });
-}
-class HttpError extends Error {
-  constructor(status, message, extra) { super(message); this.status = status; this.extra = extra || {}; }
 }
 function firebaseConfig(env) {
   try { return JSON.parse(env.FIREBASE_CONFIG || "{}"); } catch { return {}; }
@@ -320,6 +318,8 @@ async function handle(request, env) {
     await logChange(env, user.email, isDraft ? "draft" : "publish", { changes, message, configVersion: isDraft ? undefined : result && result.configVersion, previousVersion: live.version });
     return { ok: true, result };
   }
+  const playerResult = await handlePlayers(request, env, url, path, body, user.email, logChange);
+  if (playerResult !== undefined) return playerResult;
   if (request.method === "POST" && path === "/api/settings") {
     throw new HttpError(400, "On the hosted editor the Roblox key is a Cloudflare Worker secret. Change it with: npx wrangler secret put ROBLOX_API_KEY");
   }
