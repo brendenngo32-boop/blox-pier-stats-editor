@@ -12,7 +12,8 @@ ALLOWED_ORIGINS = "https://brendenngo32-boop.github.io"
 FIREBASE_CONFIG = '{"apiKey":"AIzaSyCxputLpGQNlIuXQPcqOXTkgaDgqbXAxfI","authDomain":"fishing-game-roblox-afaa3.firebaseapp.com","projectId":"fishing-game-roblox-afaa3","appId":"1:1019041658858:web:1d6b2f99f95dd481d76493"}'
 # Player saves (ProgressionService: BloxPierPlayerData_v1, key Player_<userId>). The game puts a session
 # token in the save while a server owns it and clears it on leave; the editor refuses edits while it's set.
-PLAYER_DATA = '{"store":"BloxPierPlayerData_v1","scope":"global","key":"Player_{userId}","lock":{"tokenPath":"SessionToken","loadedPath":"LastLoaded","staleHours":12}}'
+# LastSaved (written on every save, autosave each 60s when changed) tells an old crashed session apart.
+PLAYER_DATA = '{"store":"BloxPierPlayerData_v1","scope":"global","key":"Player_{userId}","lock":{"tokenPath":"SessionToken","loadedPath":"LastSaved","staleHours":12}}'
 # Leaderboards (RecordsService ORDERED_NAMES). Entry ids are user ids.
 LEADERBOARDS = '[{"id":"caught","label":"Most fish caught","store":"BloxPierRecordsCaught_v1"},{"id":"biggest","label":"Biggest catch","store":"BloxPierRecordsBiggest_v1"},{"id":"rarest","label":"Rarest catch","store":"BloxPierRecordsRarest_v1"}]'
 

@@ -2,7 +2,7 @@
 //
 // wrangler.toml vars:
 //   PLAYER_DATA  JSON {"store","scope","key"} where key is a template such as "Player_{userId}".
-//                Optional "lock": {"tokenPath":"SessionToken","loadedPath":"LastLoaded","staleHours":12}.
+//                Optional "lock": {"tokenPath":"SessionToken","loadedPath":"LastSaved","staleHours":12}.
 //                The game writes a session token when a server loads the profile and clears it on leave, so a
 //                non-empty token means a live server owns the save and would overwrite an edit. A token older
 //                than staleHours (from a server that crashed) can be overridden with confirmStale.
