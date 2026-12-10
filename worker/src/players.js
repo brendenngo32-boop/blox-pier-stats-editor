@@ -2,8 +2,10 @@
 //
 // wrangler.toml vars:
 //   PLAYER_DATA  JSON {"store","scope","key"} where key is a template such as "Player_{userId}".
-//                Optional "lock": {"path":"SessionLock.Time","maxAgeSeconds":120} refuses edits while a live
-//                server holds the profile (path = a unix time the game refreshes while the player is online).
+//                Optional "lock": {"tokenPath":"SessionToken","loadedPath":"LastLoaded","staleHours":12}.
+//                The game writes a session token when a server loads the profile and clears it on leave, so a
+//                non-empty token means a live server owns the save and would overwrite an edit. A token older
+//                than staleHours (from a server that crashed) can be overridden with confirmStale.
 //   LEADERBOARDS JSON [{"id","label","store","scope"}] ordered data stores whose entry ids are user ids.
 //
 // API key permissions: universe-datastores.objects:read + :update (+ universe-datastores.control:list),
@@ -103,11 +105,13 @@ function getPath(obj, path) {
   return String(path || "").split(".").filter(Boolean).reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), obj);
 }
 function lockState(cfg, value) {
-  if (!cfg.lock || !cfg.lock.path) return null;
-  const t = Number(getPath(value, cfg.lock.path));
-  if (!Number.isFinite(t) || t <= 0) return { locked: false };
-  const age = Date.now() / 1000 - t;
-  return { locked: age < (Number(cfg.lock.maxAgeSeconds) || 120), ageSeconds: Math.round(age) };
+  if (!cfg.lock || !cfg.lock.tokenPath) return null;
+  const token = getPath(value, cfg.lock.tokenPath);
+  if (typeof token !== "string" || token === "") return { locked: false };
+  const loaded = Number(getPath(value, cfg.lock.loadedPath));
+  const ageHours = Number.isFinite(loaded) && loaded > 0 ? (Date.now() / 1000 - loaded) / 3600 : null;
+  const stale = ageHours !== null && ageHours >= (Number(cfg.lock.staleHours) || 12);
+  return { locked: true, stale, loadedAt: Number.isFinite(loaded) && loaded > 0 ? new Date(loaded * 1000).toISOString() : null };
 }
 
 // Leaf-level differences between two saves, for History. Paths look like "Coins" or "Rods[3].Level".
@@ -160,8 +164,18 @@ async function savePlayer(env, b, userEmail, logChange) {
     throw new HttpError(409, "This player's save changed since you opened it (the game saved it). Reload the player and make your change again.", { stale: true });
   }
   const lock = lockState(cfg, current.value);
-  if (lock && lock.locked) {
-    throw new HttpError(423, `A live server is using this save right now (refreshed ${lock.ageSeconds}s ago), so the game would overwrite your change. Try again after the player leaves.`, { online: true });
+  if (lock && lock.locked && !(lock.stale && b.confirmStale)) {
+    if (lock.stale) {
+      throw new HttpError(423, "The game still marks this save as in use, but the session started over " + (Number(cfg.lock.staleHours) || 12) + " hours ago, so a server probably crashed. If you're sure the player isn't in Blox Pier, confirm and save again.", { online: true, canConfirmStale: true });
+    }
+    throw new HttpError(423, "This player is in Blox Pier right now, and the game would overwrite your change when it next saves. Try again after they leave.", { online: true });
+  }
+  // Keep the lock field exactly as the game left it, so a later game save still matches.
+  if (cfg.lock && cfg.lock.tokenPath && b.value && typeof b.value === "object") {
+    const parts = cfg.lock.tokenPath.split(".");
+    const cur = getPath(current.value, cfg.lock.tokenPath);
+    let o = b.value; for (const k of parts.slice(0, -1)) o = o && o[k];
+    if (o && typeof o === "object") o[parts.at(-1)] = cur;
   }
   const pres = await presence(userId);
   if (pres && pres.type === 2 && !b.confirmInGame) {

@@ -157,6 +157,7 @@
     <select id="boardSelect"></select>
     <button id="boardReload">Refresh</button>
   </div>
+  <p class="note">The game re-sends a player's score from their save whenever they catch a fish. To keep someone off a board for good, also reset <b>Records</b> in their save on the Players page.</p>
   <div id="boardOut"></div>
 </section>
 <footer><span id="changeCount">No changes</span><span class="msg" id="msg"></span><span class="spacer"></span><span id="listSource" style="opacity:.75"></span></footer>
@@ -345,7 +346,7 @@ async function api(url, body) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     if (j.signIn && fbAuth) showSignIn(j.error, !!fbAuth.currentUser);
-    throw new Error(j.error || ("Request failed " + r.status));
+    const err = new Error(j.error || ("Request failed " + r.status)); err.data = j; throw err;
   }
   return j;
 }
@@ -573,7 +574,7 @@ function syncPlayerButtons() {
 function renderPlayer() {
   const p = player, out = $("playerOut");
   const pres = p.presence ? PRESENCE[p.presence.type] || ["Unknown", ""] : ["Status unknown", ""];
-  const lockText = p.lock && p.lock.locked ? '<span class="badge online">Save is in use by a live server</span>' : "";
+  const lockText = !p.lock || !p.lock.locked ? "" : p.lock.stale ? '<span class="badge online">Marked in use by an old session</span>' : '<span class="badge online">In Blox Pier now: editing is blocked</span>';
   out.innerHTML = `<div class="card"><h3>${esc(p.user.displayName || p.user.name)} <span style="color:var(--muted);font-weight:400">@${esc(p.user.name)}</span></h3>
     <div class="meta"><span>User ID ${p.user.id}</span><span class="badge ${pres[1]}">${pres[0]}</span>${lockText}${p.savedAt ? "<span>Last saved " + esc(new Date(p.savedAt).toLocaleString()) + "</span>" : ""}</div></div>`;
   $("playerJson").hidden = !p.found; $("playerSave").hidden = !p.found;
@@ -657,8 +658,10 @@ $("playerSaveDlg").addEventListener("close", async () => {
   const reason = $("playerReason").value.trim();
   if (!reason) { alert("Add a short reason; it goes in History."); return; }
   $("playerSave").disabled = true;
+  const send = (confirmStale) => api("/api/players/save", { userId: player.user.id, etag: player.etag, value: player.value, reason, confirmInGame: $("confirmInGame").checked, confirmStale });
   try {
-    await api("/api/players/save", { userId: player.user.id, etag: player.etag, value: player.value, reason, confirmInGame: $("confirmInGame").checked });
+    try { await send(false); }
+    catch (e) { if (e.data && e.data.canConfirmStale && confirm(e.message)) await send(true); else throw e; }
     alert("Saved. " + player.user.name + " gets the new values the next time they join.");
     $("playerQuery").value = String(player.user.id); player.original = clone(player.value); await lookupPlayer();
   } catch (e) { alert(e.message); syncPlayerButtons(); }
