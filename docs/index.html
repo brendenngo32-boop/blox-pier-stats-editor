@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blox Pier Stats Editor</title>
 <script src="config.js"></script>
+<script src="reference.js"></script>
 <style>
   :root {
     --navy: #163a5f; --navy-2: #1f4b78; --teal: #1f8a8a; --teal-soft: #d8efec;
@@ -118,6 +119,65 @@
   #tip { position: fixed; z-index: 100; max-width: 320px; background: var(--navy); color: #fff; padding: 9px 12px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; box-shadow: 0 8px 24px rgba(0,0,0,.25); pointer-events: none; }
   #tip[hidden] { display: none; }
   .note { background: #fff4e6; border: 1px solid #f1c99b; padding: 8px 12px; border-radius: 8px; color: #7a4114; font-size: 13px; }
+  :root {--cream:#f3f7f8;--navy:#12354a;--navy-2:#1b4658;--line:#d5e2e5;--teal:#087572;--muted:#506676}
+  header {gap:8px 12px;padding:12px 18px}
+  header button {font-size:13px;padding:7px 10px}
+  nav h3 {margin:18px 16px 6px;text-transform:uppercase;font-size:10.5px;letter-spacing:1.3px;color:var(--muted)}
+  nav h3:first-child {margin-top:7px}
+  nav button {display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:9px 14px;border:0;border-left:3px solid transparent;border-radius:0;font-size:13px}
+  nav button.active {background:var(--teal-soft);border-color:var(--teal);font-weight:650;color:#075654}
+  nav button:hover {background:#edf6f6}
+  #sectionPicker {display:none}
+  #content {min-width:0}
+  .toolbar {flex-wrap:wrap;margin-bottom:6px;border-bottom:1px solid var(--line)}
+  .toolbar input[type=search] {max-width:620px;min-width:175px}
+  .toolbar label {font-size:13px;cursor:pointer}
+  input[type=checkbox] {accent-color:var(--teal)}
+  .sectionHead,#filters {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:16px 0}
+  .sectionHead>div {margin-right:auto}
+  .sectionHead h2 {margin:0;font-size:23px;color:var(--navy);letter-spacing:-.5px}
+  #resultCount {font-size:13px;color:var(--muted)}
+  #filters button,.sectionHead button {padding:6px 10px;font-size:12.5px}
+  #filters button {border-radius:20px}
+  #filters [aria-pressed=true] {color:white;background:var(--teal);border-color:var(--teal)}
+  .group>summary {padding:13px 16px}
+  .group>summary .sub {margin-left:auto;text-align:right}
+  #groups .rows {grid-template-columns:1fr}
+  #groups .row {padding:12px 16px;gap:14px;border-bottom:1px solid #e6eeef}
+  #groups .row:last-child {border-bottom:0}
+  #groups .name div {white-space:normal;overflow-wrap:anywhere;font-weight:650}
+  .explanation {color:#425b69;font-size:13px;max-width:84ch;margin:3px 0}
+  .compact .explanation {display:none}
+  .control {text-align:right;flex-shrink:0}
+  .reading {color:var(--teal);display:block;font-size:12px;font-weight:650;margin-top:3px}
+  #groups .reset {font-size:17px}
+  #groups input[type=number] {font-variant-numeric:tabular-nums;font-weight:600;padding:7px}
+  #groups input:focus-visible,button:focus-visible {outline:3px solid #23afa6;outline-offset:2px}
+  @media(max-width:900px){
+    nav {display:none}
+    #sectionPicker {display:block;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;color:var(--navy);font:inherit;background:white}
+    footer {left:0;position:static;flex-wrap:wrap;padding:7px 12px;gap:4px}
+    section#content {padding:12px}
+    .toolbar {top:-12px}
+    .toolbar input[type=search] {flex-basis:100%}
+    .toolbar .spacer {display:none}
+    header {padding:10px;gap:6px}
+    header button {padding:5px 7px;font-size:12px}
+    header h1 {font-size:16px}
+    #groups .row {padding:10px;gap:7px}
+    #groups input[type=number] {width:90px;font-size:16px}
+    .sectionHead>div {width:100%}
+    .group>summary {padding:10px;font-size:13px}
+    #listSource {font-size:11px}
+  }
+  @media(max-height:650px),(max-width:600px){
+    body {display:block;height:auto}
+    main {display:block}
+    section#content {overflow:visible}
+    .toolbar {top:0}
+    footer {position:static;flex-wrap:wrap}
+    .view {overflow:auto}
+  }
 </style>
 </head>
 <body>
@@ -135,14 +195,18 @@
   <button class="live values-only" id="publishBtn" title="Makes your changes live in the real game within a few minutes.">Publish to game</button>
 </header>
 <main>
-  <nav id="nav"></nav>
+  <nav id="nav" aria-label="Game systems"></nav>
   <section id="content">
+    <select id="sectionPicker" aria-label="Game system"></select>
     <div class="toolbar">
       <input type="search" id="search" placeholder="Search every value, e.g. price, tarpon, shark health…">
       <label><input type="checkbox" id="onlyChanged"> Only changed</label>
       <span class="spacer"></span>
-      <button id="resetModule">Reset this section</button>
+      <label><input type="checkbox" id="helpVisible" checked> Explanations</label>
     </div>
+    <div class="sectionHead"><div><h2 id="heading">Game values</h2><span id="resultCount" aria-live="polite"></span></div>
+      <button id="toggleGroups">Expand all</button><button id="resetModule" disabled>Reset section</button></div>
+    <div id="filters"></div>
     <div id="groups"></div>
   </section>
 </main>
@@ -253,6 +317,8 @@
 
 <script>
 const SECTIONS = {
+  RodEffectsConfig: "Advanced tackle", MapRaster: "Map grid", MapRasterSmooth: "Smoothed map grid",
+  MapConfig: "Map & landmarks", LocalsConfig: "Island locals", SideQuestConfig: "Side quests",
   FishingConfig: "Fishing & gear", FishConfig: "Fish species & spawns", SkiffConfig: "Tide Runner skiff",
   ZonesConfig: "Pier zones", TradingCards: "Trading cards", BeltCharms: "Belt charms", SharkConfig: "Breakwater Shark", CatfishConfig: "Mega Catfish boss",
   CartConfig: "Carts & bird thief", QuestConfig: "Quests & daily jobs", TitlesConfig: "Titles & name tags",
@@ -342,7 +408,7 @@ function saveLocal() {
   saveTimer = setTimeout(async () => {
     try {
       await api("/api/overrides", { overrides: state.overrides });
-      flash("Saved on this computer");
+      flash(state.hosted ? "Saved to editor" : "Saved on this computer");
     } catch (e) { flash(e.message, true); }
   }, 400);
 }
@@ -423,59 +489,154 @@ function flash(text, err) {
   clearTimeout(flashTimer); if (!err) flashTimer = setTimeout(() => (m.textContent = ""), 4000);
 }
 
-function renderNav() {
-  const nav = $("nav"); nav.innerHTML = "";
-  for (const mod of Object.keys(state.defaults)) {
-    const a = document.createElement("a");
-    a.className = mod === state.module ? "active" : "";
-    const c = changedCount(mod);
-    a.innerHTML = `<span>${sectionName(mod)}</span><span class="count ${c ? "changed" : ""}">${c ? c + " changed" : Object.keys(state.defaults[mod]).length}</span>`;
-    a.onclick = () => { state.module = mod; $("search").value = ""; render(); };
-    nav.appendChild(a);
+const families = [
+ ["Fishing",["FishingConfig","RodEffectsConfig","FishConfig","FishingCastAnimation","BeltCharms"]],
+ ["Travel & locations",["SkiffConfig","ZonesConfig","MapConfig","MapRaster","MapRasterSmooth"]],
+ ["Events & bosses",["WeatherConfig","StormConfig","SharkConfig","CatfishConfig"]],
+ ["Progress & rewards",["TradingCards","QuestConfig","SideQuestConfig","LocalsConfig","CartConfig","CharacterConfig","TitlesConfig","EmoteConfig"]]
+];
+let category="";
+function classify(mod,p) {
+ const root=p.split(/[.[]/)[0];
+ if(mod==="FishingConfig"){
+  if(/^Reels|^Lines|^Baits/.test(root)) return ({Reels:"Standard rods",Lines:"Line shop",Baits:"Reusable lures"})[root];
+  if(/^LineRun|^MINIGAME|^Difficulty/.test(root))return "Reeling & line runs";
+  if(/^CAST|^Cast|CHARGE|CAST_|BOBBER/.test(root))return "Casting & floats";
+  if(/^Ambient/.test(root))return "Swimming fish";
+  if(/^Expedition/.test(root))return "Deep Sea Expedition";
+  if(/POTION|GAMEPASS|TRAINING_EVENT|TRAINING_MAX/.test(root))return "Boosts & passes";
+  if(/STRENGTH|XP|Rebirth|REBIRTH/.test(root))return "Leveling & rebirth";
+  if(/SEASON|TEMP|Temperature|DAY_NIGHT|COLD|Season|WATER/.test(root))return "Time & water";
+  return "Bites, luck & mutations";
+ }
+ if(mod==="RodEffectsConfig")return ({Rods:"Rods & abilities",Abilities:"Rods & abilities",Lines:"Lines",LinePerks:"Lines",Packs:"Consumable bait",PackSize:"Consumable bait",LurePerks:"Reusable lures",Unlocks:"Achievements",Limits:"Balance limits"})[root]||human(root);
+ if(mod==="FishConfig")return ({Species:"Species",LevelBands:"Fish levels",SectionSpawnWeights:"Area spawns",ExpeditionSpawnWeights:"Expedition spawns"})[root]||"Appearance";
+ if(mod==="MapConfig")return root==="POIs"?"Landmarks":"Map bounds";
+ if(mod==="SkiffConfig")return root==="Routes"?"Buoy areas":"Boat & party";
+ return "";
+}
+function describe(mod,p){
+ const sp=splitPath(p), cat=classify(mod,p);
+ if(mod==="RodEffectsConfig" && /^(Abilities|Rods)\./.test(p))sp.group=human(p.split(".")[1]);
+ if(mod==="FishingConfig" && sp.group==="General")sp.group=cat;
+ if(mod==="FishConfig" && p.startsWith("Species."))sp.group=human(p.split(".")[1]);
+ if(mod==="FishConfig" && p.startsWith("LevelBands.")){
+   sp.group="Fish level ranges";
+   sp.name=human(p.split(".")[1].split("[")[0])+" · "+(p.endsWith("[1]")?"Minimum":"Maximum");
+ }
+ if(mod==="CharacterConfig")sp.name=human(p.split(".")[1].split("[")[0])+" "+sp.name;
+ if(p.includes("RarityDistanceBands"))sp.group="Visible fish · distance bands";
+ if(p.startsWith("Abilities."))sp.name=sp.name+" · Ability";
+ if(p.startsWith("LineRun.ReserveByReel"))sp.group="Starting line reserve";
+ if(p.startsWith("Routes."))sp.group=human(p.split(".")[1].replace(/^skiff_/,""));
+ const slot=p.match(/^(?:SectionSpawnWeights\.([\w_]+)|ExpeditionSpawnWeights)\[(\d+)\]\.Weight$/);
+ if(mod==="FishConfig"&&slot){
+  const zone=slot[1]||"expedition", fish=spawnRoster[zone]?.[Number(slot[2])-1];
+  sp.group="Spawn weights › "+human(zone);
+  sp.name="Slot "+slot[2]+(fish?" · "+human(fish):"")+" · Weight";
+ }
+ const help=reference(mod,p,infoFor(INFO,mod,p)) || {unit:"setting",text:"New setting from the game. Check the source path before changing its default."};
+ if(slot) return {...sp,cat,help:{...help,text:help.text+" Fish names follow the December 12 Studio snapshot. Verify the slot if the roster changed."}};
+ return {...sp,cat,help};
+}
+function renderNav(){
+ const nav=$("nav"),choice=$("sectionPicker");
+ const y=nav.scrollTop;
+ nav.replaceChildren();choice.replaceChildren();
+ const other=Object.keys(state.defaults).filter(m=>!families.some(([,ms])=>ms.includes(m)));
+ for(const [family,modules] of [...families,["Other systems",other]]){
+  const available=modules.filter(m=>Object.keys(state.defaults[m]||{}).length);
+  if(!available.length)continue;
+  const title=document.createElement("h3");title.textContent=family;nav.append(title);
+  const group=document.createElement("optgroup");group.label=family;choice.append(group);
+  for(const mod of available){
+   const btn=document.createElement("button"),c=changedCount(mod);
+   btn.className=mod===state.module?"active":"";
+   btn.setAttribute("aria-pressed",String(mod===state.module));
+   btn.innerHTML='<span>'+esc(sectionName(mod))+'</span><span class="count '+(c?"changed":"")+'">'+(c?c+" edited":Object.keys(state.defaults[mod]).length)+'</span>';
+   btn.onclick=()=>selectModule(mod);nav.append(btn);
+   group.append(new Option(sectionName(mod),mod,false,mod===state.module));
   }
+ }
+ nav.scrollTop=y;
+}
+function selectModule(mod){state.module=mod;category="";$("search").value="";$("content").scrollTop=0;render();}
+$("sectionPicker").onchange=e=>selectModule(e.target.value);
+$("toggleGroups").onclick=()=>{
+ const open=$("toggleGroups").textContent==="Expand all";
+ document.querySelectorAll("#groups details").forEach(d=>d.open=open);
+ $("toggleGroups").textContent=open?"Collapse all":"Expand all";
+};
+$("helpVisible").onchange=e=>$("groups").classList.toggle("compact",!e.target.checked);
+function render(){
+ if(!state.defaults[state.module])state.module=Object.keys(state.defaults)[0];
+ renderNav();
+ const q=$("search").value.trim().toLowerCase(), only=$("onlyChanged").checked;
+ const mods=q?Object.keys(state.defaults):[state.module], groups=new Map(),cats=new Map();
+ let total=0;
+ for(const mod of mods){
+  for(const p of Object.keys(state.defaults[mod]||{})){
+   const changed=!!(state.overrides[mod] && p in state.overrides[mod]);
+   if(only&&!changed)continue;
+   const sp=describe(mod,p);
+   if(q){
+    const corpus=[mod,p,sp.group,sp.name,sp.cat,sp.help.text,sp.help.unit,sectionName(mod)].join(" ").toLowerCase();
+    if(!q.split(/\s+/).every(token=>corpus.includes(token)))continue;
+   }else if(sp.cat){
+    cats.set(sp.cat,(cats.get(sp.cat)||0)+1);
+    if(category&&category!==sp.cat)continue;
+   }
+   const key=(q?sectionName(mod)+" › ":"")+sp.group;
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push({mod,p,...sp,changed});total++;
+  }
+ }
+ $("heading").textContent=q?"Search results":sectionName(state.module);
+ $("resultCount").textContent=total+" value"+(total===1?"":"s")+" in "+groups.size+" group"+(groups.size===1?"":"s");
+ $("resetModule").disabled=!!q||!changedCount(state.module);
+ $("filters").replaceChildren();
+ if(cats.size||(!q&&category)){
+  if(category&&!cats.has(category))cats.set(category,0);
+  for(const [name,n] of [["",Array.from(cats.values()).reduce((a,b)=>a+b,0)],...[...cats].sort()]){
+   const b=document.createElement("button");b.textContent=(name||"All")+"  "+n;
+   b.setAttribute("aria-pressed",String(category===name));
+   b.onclick=()=>{category=name;$("content").scrollTop=0;render()};$("filters").append(b);
+  }
+ }
+ const box=$("groups");box.replaceChildren();$("toggleGroups").hidden=!total;
+ if(!total){box.innerHTML='<div class="empty">'+(only?"No changed settings here. Clear Only changed to see defaults.":"No matching settings. Try a fish, a rod or an effect.")+'</div>';return;}
+ const sorted=[...groups.entries()].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true}));
+ const all=only||total<=32||!!q&&total<=100;
+ $("toggleGroups").textContent=all?"Collapse all":"Expand all";
+ for(const [g,rows] of sorted){
+  const det=document.createElement("details");det.className="group";
+  det.open=all||rows.some(r=>r.changed)||(!box.children.length&&sorted.length<=8);
+  const ch=rows.filter(r=>r.changed).length;
+  det.innerHTML='<summary>'+esc(g)+'<span class="sub">'+rows.length+' value'+(rows.length===1?'':'s')+(ch?' · '+ch+' edited':'')+'</span></summary>';
+  const groupTip=infoFor(GROUP_INFO,rows[0].mod,rows[0].p);
+  if(groupTip)det.querySelector("summary").insertBefore(infoIcon(groupTip),det.querySelector(".sub"));
+  const grid=document.createElement("div");grid.className="rows";
+  rows.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  for(const row of rows)grid.append(rowEl(row));
+  det.append(grid);box.append(det);
+ }
 }
 
-function render() {
-  renderNav();
-  const q = $("search").value.trim().toLowerCase();
-  const only = $("onlyChanged").checked;
-  const mods = q ? Object.keys(state.defaults) : [state.module];
-  const groups = new Map();
-  for (const mod of mods) {
-    for (const p of Object.keys(state.defaults[mod])) {
-      const changed = !!(state.overrides[mod] && p in state.overrides[mod]);
-      if (only && !changed) continue;
-      const sp = splitPath(p);
-      if (q && !(p.toLowerCase().includes(q) || sp.group.toLowerCase().includes(q) || sp.name.toLowerCase().includes(q) || sectionName(mod).toLowerCase().includes(q))) continue;
-      const key = (q ? (sectionName(mod)) + " › " : "") + sp.group;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push({ mod, p, name: sp.name, changed });
-    }
-  }
-  const box = $("groups"); box.innerHTML = "";
-  if (!groups.size) { box.innerHTML = `<div class="empty">${only ? "No changed values here yet." : "Nothing matches that search."}</div>`; return; }
-  const sorted = [...groups.entries()].sort((a, b) => (a[0] === "General" ? -1 : b[0] === "General" ? 1 : a[0].localeCompare(b[0], undefined, { numeric: true })));
-  const openAll = !!q || only || sorted.length <= 6;
-  for (const [g, rows] of sorted) {
-    const det = document.createElement("details");
-    det.className = "group"; det.open = openAll || rows.some((r) => r.changed);
-    const ch = rows.filter((r) => r.changed).length;
-    det.innerHTML = `<summary>${esc(g)} <span class="sub">${rows.length} value${rows.length > 1 ? "s" : ""}${ch ? " · " + ch + " changed" : ""}</span></summary>`;
-    const gInfo = infoFor(GROUP_INFO, rows[0].mod, rows[0].p);
-    if (gInfo) det.querySelector("summary").insertBefore(infoIcon(gInfo), det.querySelector("summary .sub"));
-    const grid = document.createElement("div"); grid.className = "rows";
-    rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    for (const r of rows) grid.appendChild(rowEl(r));
-    det.appendChild(grid); box.appendChild(det);
-  }
-}
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
-function rowEl({ mod, p, name }) {
+function rowEl({ mod, p, name, help }) {
   const d = state.defaults[mod][p];
   const row = document.createElement("div");
   const sync = () => { row.className = "row" + (state.overrides[mod] && p in state.overrides[mod] ? " changed" : ""); };
   row.innerHTML = `<div class="name" title="${esc(mod + " · " + p)}"><div>${esc(name)}</div><small>default ${esc(fmt(d))}</small></div>`;
+  const note=document.createElement("p");
+  note.className="explanation";note.textContent=help.text;note.id="guide-"+mod+"-"+encodeURIComponent(p);
+  const field=row.querySelector(".name");field.firstChild.after(note);
+  const reading=document.createElement("span");reading.className="reading";
+  const display=v=>{
+    const round=n=>Number(n.toFixed(6));
+    reading.textContent=help.unit==="fraction"?round(v*100)+"%":help.unit==="×"?v+"×":help.unit==="setting"?"":help.unit;
+  };
   let input;
   if (typeof d === "boolean") {
     input = document.createElement("input"); input.type = "checkbox"; input.checked = value(mod, p);
@@ -484,17 +645,28 @@ function rowEl({ mod, p, name }) {
     input = document.createElement("input"); input.type = "number"; input.step = "any"; input.value = value(mod, p);
     input.onchange = () => {
       if (input.value.trim() === "") input.value = d;
+      display(Number(input.value));
       const v = Number(input.value);
       if (!Number.isFinite(v)) { input.value = value(mod, p); return; }
       setValue(mod, p, v); sync();
     };
   }
   input.setAttribute("aria-label", name);
-  const fInfo = infoFor(INFO, mod, p);
-  if (fInfo) row.appendChild(infoIcon(fInfo));
+  input.setAttribute("aria-describedby",note.id);
+  const control=document.createElement("div");control.className="control";control.append(input,reading);
+  display(value(mod,p));
+  input.oninput=()=>{if(input.type==="number" && input.value!=="")display(Number(input.value))};
   const reset = document.createElement("button"); reset.type = "button"; reset.className = "reset"; reset.textContent = "↺"; reset.title = "Back to default";
-  reset.onclick = () => { setValue(mod, p, d); if (typeof d === "boolean") input.checked = d; else input.value = d; sync(); };
-  row.appendChild(input); row.appendChild(reset); sync();
+  reset.onclick = () => { setValue(mod, p, d); if (typeof d === "boolean") input.checked = d; else input.value = d; display(d); sync(); };
+  row.append(control,reset);sync();
+  const updated=()=>{
+    const group=row.closest(".group");
+    if(!group)return;
+    const n=group.querySelectorAll(".row").length,edited=group.querySelectorAll(".row.changed").length;
+    group.querySelector(".sub").textContent=n+" value"+(n===1?"":"s")+(edited?" · "+edited+" edited":"");
+    if($("onlyChanged").checked&&!row.classList.contains("changed"))render();
+  };
+  input.addEventListener("change",updated);reset.addEventListener("click",updated);
   return row;
 }
 
@@ -502,6 +674,7 @@ function sameOverrides(a, b) { return JSON.stringify(sortObj(a || {})) === JSON.
 function sortObj(o) { if (!o || typeof o !== "object") return o; return Object.keys(o).sort().reduce((r, k) => ((r[k] = sortObj(o[k])), r), {}); }
 
 function refreshChrome() {
+  $("resetModule").disabled=!!$("search").value.trim()||!changedCount(state.module);
   const n = totalChanges();
   $("changeCount").textContent = n ? `${n} value${n > 1 ? "s" : ""} changed from the code defaults` : "No changes from the code defaults";
   renderNav();
@@ -534,7 +707,7 @@ function diffLines() {
   return lines;
 }
 
-$("search").oninput = render;
+$("search").oninput = () => { $("content").scrollTop=0; render(); };
 $("onlyChanged").onchange = render;
 $("resetModule").onclick = () => {
   const mod = state.module; const c = changedCount(mod);

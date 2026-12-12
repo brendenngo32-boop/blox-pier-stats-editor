@@ -272,6 +272,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/") {
       return send(res, 200, fs.readFileSync(FILES.page), "text/html; charset=utf-8");
     }
+    if (req.method === "GET" && url.pathname === "/reference.js") {
+      return send(res, 200, fs.readFileSync(path.join(DIR, "docs", "reference.js")), "text/javascript; charset=utf-8");
+    }
     // The local editor talks to this server, not the hosted Worker.
     if (req.method === "GET" && url.pathname === "/config.js") {
       return send(res, 200, "window.EDITOR_CONFIG = { apiBase: \"\" };\n", "text/javascript; charset=utf-8");
