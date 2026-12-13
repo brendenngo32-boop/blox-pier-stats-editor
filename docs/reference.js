@@ -12,7 +12,8 @@ add("coins", `
 Price Purchase cost for this item. Zero makes it free if its unlock conditions are met.
 BaseCoins Starting sale value before weight, size and mutation bonuses.
 Coins|RewardCoins Currency paid when the objective is completed.
-LaunchFare Fare charged to the skiff captain for a launch.
+LaunchFare Fare charged to the skiff captain for a rental launch.
+RentalFare Fare charged to the skiff captain when launching the rental Tide Runner.
 Engine Price of the faster skiff engine.
 LegacyHoldRefund One-time reimbursement for players who bought the retired hold upgrade.
 ENTRY_COST_COINS Price to board a scheduled expedition.
@@ -126,6 +127,12 @@ RingRadius Size of the visible quest destination ring.
 VisitRadius How close the player must get to register a visit.
 MeetRadius Range within which the player can meet this local.
 NameRadius Distance at which a local's name becomes visible.
+FogBand Studs of fog outside each island circle; the island stays rendered until you leave this band.
+Clearance Studs between an outer island's farthest edge (including its pier) and its render circle.
+FogHeight Height of the island fog banks above sea level.
+BankSpacing Spacing between fog bank emitters around each island ring.
+ActiveDistance Maximum distance at which island fog banks emit particles.
+ExitRadius Outer edge of this island's fog band; the island stays rendered until you pass this distance.
 X|Y|Z World position of this map marker along the named axis. Y is height.
 MinX|MaxX|MinZ|MaxZ Coordinate of this map edge. Changing it affects how positions line up with the map.
 `);
@@ -139,6 +146,8 @@ UpgradedSpeed Cruising speed with the upgraded engine.
 AreaSpeedCap Maximum boat speed in a fishing area.
 CastSpeedLimit Fastest boat speed at which a cast can begin.
 LineSpeedLimit Speed threshold for keeping a fishing line in the water.
+BaseSpeed Base cruising speed for owned and rental skiffs before upgrades or hull perks.
+LegacyRentalSpeed Cruising speed for rental skiffs with the legacy Engine II pass.
 `);
 add("fraction", `
 MinimumContributionFraction Share of total boss health one angler must remove to qualify for the victory reward.
@@ -220,6 +229,17 @@ SpinnerWaitReduction Bite wait reduction from the Spinner Spoon.
 JigGiantBonus Extra relative weighting of Gigantic and Colossal rolls offshore.
 PopperWaitReduction Bite wait reduction for coastal casts.
 PrismMutation Extra mutation roll multiplier from the crystal lure.
+BonusLuck Extra fishing luck granted by this skiff hull.
+BonusWait Bite wait reduction granted by this skiff hull.
+BonusPower Extra reel progress granted by this skiff hull.
+BonusMutation Extra mutation luck granted by this skiff hull.
+BonusRecovery Extra line recovery speed granted by this skiff hull.
+EngineSpeed Extra cruising speed fraction gained per Engine upgrade level.
+FinderLuck Extra fishing luck fraction gained per Fish Finder upgrade level.
+StabilizerControl Extra reel control fraction gained per Rod Stabilizer upgrade level.
+BaitWait Bite wait reduction fraction gained per Bait Station upgrade level.
+ReelRecovery Extra line recovery fraction gained per Reinforced Reel upgrade level.
+StorageCapacity Extra catch capacity fraction gained per Storage upgrade level.
 `);
 add("×", `
 ReelMultiplier Scales damage to shared boss health while tracking successfully.
@@ -266,10 +286,13 @@ GiantMultiplier Scales Gigantic and Colossal roll weights before the size cap.
 SpeedMultiplier Scales fish target movement during Time Fracture.
 ReelMultiplierFracture Scales progress gain while Time Fracture is active.
 SpinnerFastWeight Multiplies selection weight for fast species in eligible fishing pools.
+SpeedMultiplier Cruising speed multiplier granted by this skiff hull.
+WakeSpread Wake width multiplier behind this skiff hull.
 `);
 add("level", `
 RequiredFishingLevel|FishingLevel|MinFishingLevel Minimum fishing level required for access.
 RequiredStrengthLevel Minimum strength level required to rebirth.
+UnlockLevel Minimum fishing level required to purchase this skiff.
 SecondSlotLevel Fishing level needed to equip a second charm.
 STRENGTH_HALF_LEVEL Strength level at which half of the maximum reel bonus is earned.
 FISHING_TRAINING_XP_MAX_LEVELS Number of fishing levels that can contribute to training XP.
@@ -286,6 +309,7 @@ CoolerSlots Number of fish storage spaces on this cart.
 RodSlots Number of saved rod setups this cart can carry.
 MaxPassengers Number of passengers allowed in addition to the captain.
 CatchLimit Fish each angler may land per trip on this route.
+Capacity Base fish capacity per angler per trip on this skiff before Storage upgrades.
 FishPerRoute Target number of swimming fish per active route.
 MAX_FISH_PER_ZONE Upper population of visible swimming fish per zone.
 SCHOOL_MIN_SIZE|SCHOOL_MAX_SIZE Boundary for how many fish can spawn together as a school.
@@ -372,7 +396,9 @@ function lookup(mod,p,tip) {
  if(p.startsWith("CastMeterZones")&&k==="Power")return match("fraction","Fraction of the rod's available distance reached with this cast grade.");
  if(p.includes("chronotide.ReelMultiplier"))return fields.ReelMultiplierFracture;
  if(p.includes("midas.ValueMultiplier"))return match("×","Sale value multiplier permanently applied to eligible catches when landed.");
- if(k==="Radius")return match("studs",mod==="SkiffConfig"?"Distance from the buoy center counted as the route's fishing area.":"Distance from the quest destination that counts toward this objective.");
+ if(k==="Radius")return match("studs",mod==="IslandFogConfig"?"Distance from the island ring center where the island starts rendering.":mod==="SkiffConfig"?"Distance from the buoy center counted as the route's fishing area.":"Distance from the quest destination that counts toward this objective.");
+ if(mod==="IslandFogConfig"&&k==="EmitterRate")return match("particles/s","Particles emitted per second by each active fog bank.");
+ if(mod==="MarinaConfig"&&p.startsWith("UpgradePrices"))return match("coins","Coin cost for this skiff upgrade tier.");
  if(k==="Weight"&&mod==="TradingCards")return match("weight","Relative odds of this rarity in normal card slots. The last slot uses Hit Weight.");
  if(k==="Bulk"&&mod==="TradingCards")return match("×",fields.Bulk.text);
  if(k==="TurnRate")return match("rad/s",fields.TurnRate.text);
@@ -425,10 +451,61 @@ const spawnRoster = {
     "sailfish",
     "blue_marlin"
   ],
+  "home": [
+    "whiting",
+    "pinfish",
+    "pigfish",
+    "striped_mullet",
+    "redfish"
+  ],
   "hut_dock": [
     "atlantic_croaker",
     "pinfish",
     "spotted_seatrout"
+  ],
+  "isle_lantern1": [
+    "striped_mullet",
+    "mangrove_snapper",
+    "snook",
+    "juvenile_tarpon",
+    "ladyfish",
+    "tarpon"
+  ],
+  "isle_lantern5": [
+    "mahi_mahi",
+    "wahoo",
+    "yellowfin_tuna",
+    "almaco_jack",
+    "blackfin_tuna",
+    "sailfish"
+  ],
+  "isle_reef0": [
+    "sergeant_major",
+    "florida_pompano",
+    "mangrove_snapper",
+    "bonefish",
+    "red_snapper"
+  ],
+  "isle_reef3": [
+    "tautog",
+    "black_drum",
+    "sheepshead",
+    "blue_runner",
+    "almaco_jack"
+  ],
+  "isle_wreck2": [
+    "gray_triggerfish",
+    "sheepshead",
+    "barracuda",
+    "cobia",
+    "almaco_jack"
+  ],
+  "isle_wreck4": [
+    "red_snapper",
+    "barracuda",
+    "mahi_mahi",
+    "blackfin_tuna",
+    "wahoo"
   ],
   "market_dock": [
     "pinfish",
@@ -445,6 +522,29 @@ const spawnRoster = {
     "sheepshead",
     "spotted_seatrout",
     "large_redfish"
+  ],
+  "ocean_coast": [
+    "pinfish",
+    "blue_runner",
+    "whiting",
+    "florida_pompano",
+    "ladyfish"
+  ],
+  "ocean_deep": [
+    "mahi_mahi",
+    "wahoo",
+    "blackfin_tuna",
+    "yellowfin_tuna",
+    "almaco_jack",
+    "sailfish"
+  ],
+  "ocean_open": [
+    "blue_runner",
+    "florida_pompano",
+    "gray_triggerfish",
+    "cobia",
+    "barracuda",
+    "blackfin_tuna"
   ],
   "outer_pier": [
     "bluefish",

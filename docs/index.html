@@ -320,9 +320,20 @@ const SECTIONS = {
   RodEffectsConfig: "Advanced tackle", MapRaster: "Map grid", MapRasterSmooth: "Smoothed map grid",
   MapConfig: "Map & landmarks", LocalsConfig: "Island locals", SideQuestConfig: "Side quests",
   FishingConfig: "Fishing & gear", FishConfig: "Fish species & spawns", SkiffConfig: "Tide Runner skiff",
+  MarinaConfig: "Skiff fleet & upgrades", IslandFogConfig: "Island render & fog",
   ZonesConfig: "Pier zones", TradingCards: "Trading cards", BeltCharms: "Belt charms", SharkConfig: "Breakwater Shark", CatfishConfig: "Mega Catfish boss",
   CartConfig: "Carts & bird thief", QuestConfig: "Quests & daily jobs", TitlesConfig: "Titles & name tags",
   WeatherConfig: "Weather", StormConfig: "Storms", CharacterConfig: "Clothing prices", FishingCastAnimation: "Cast animation",
+};
+const ISLAND_NAMES = {
+  BloxIsland: "Blox Island", RainforestIsland: "Rainforest Island", skiff_canopy: "Emerald Canopy",
+  isle_reef0: "Coral Cay", isle_lantern1: "Mangrove Marsh", isle_wreck2: "Shipwreck Cove",
+  isle_reef3: "Frostbite Island", isle_wreck4: "Ember Atoll", isle_lantern5: "Celestial Isle",
+};
+const BOAT_NAMES = {
+  tide_runner: "Tide Runner", reef_racer: "Reef Racer", backwater_scout: "Backwater Scout",
+  offshore_hunter: "Offshore Hunter", frostbreaker: "Frostbreaker", ember_chaser: "Ember Chaser",
+  celestial_voyager: "Celestial Voyager",
 };
 // New Config modules from the game get a readable name: "KrakenBossConfig" -> "Kraken Boss".
 const sectionName = (mod) => SECTIONS[mod] || String(mod).replace(/Config$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2");
@@ -491,7 +502,7 @@ function flash(text, err) {
 
 const families = [
  ["Fishing",["FishingConfig","RodEffectsConfig","FishConfig","FishingCastAnimation","BeltCharms"]],
- ["Travel & locations",["SkiffConfig","ZonesConfig","MapConfig","MapRaster","MapRasterSmooth"]],
+ ["Travel & locations",["SkiffConfig","MarinaConfig","IslandFogConfig","ZonesConfig","MapConfig","MapRaster","MapRasterSmooth"]],
  ["Events & bosses",["WeatherConfig","StormConfig","SharkConfig","CatfishConfig"]],
  ["Progress & rewards",["TradingCards","QuestConfig","SideQuestConfig","LocalsConfig","CartConfig","CharacterConfig","TitlesConfig","EmoteConfig"]]
 ];
@@ -512,7 +523,9 @@ function classify(mod,p) {
  if(mod==="RodEffectsConfig")return ({Rods:"Rods & abilities",Abilities:"Rods & abilities",Lines:"Lines",LinePerks:"Lines",Packs:"Consumable bait",PackSize:"Consumable bait",LurePerks:"Reusable lures",Unlocks:"Achievements",Limits:"Balance limits"})[root]||human(root);
  if(mod==="FishConfig")return ({Species:"Species",LevelBands:"Fish levels",SectionSpawnWeights:"Area spawns",ExpeditionSpawnWeights:"Expedition spawns"})[root]||"Appearance";
  if(mod==="MapConfig")return root==="POIs"?"Landmarks":"Map bounds";
- if(mod==="SkiffConfig")return root==="Routes"?"Buoy areas":"Boat & party";
+ if(mod==="SkiffConfig")return root==="Routes"?(/^isle_/.test(p.split(".")[1]||"")?"Islands":"Buoy areas"):"Boat & party";
+ if(mod==="MarinaConfig")return root==="Boats"?"Skiffs":(root==="UpgradePrices"||root==="PerLevel")?"Upgrades":"General";
+ if(mod==="IslandFogConfig")return root==="Rings"?"Island rings":"Global render & fog";
  return "";
 }
 function describe(mod,p){
@@ -521,18 +534,21 @@ function describe(mod,p){
  if(mod==="FishingConfig" && sp.group==="General")sp.group=cat;
  if(mod==="FishConfig" && p.startsWith("Species."))sp.group=human(p.split(".")[1]);
  if(mod==="FishConfig" && p.startsWith("LevelBands.")){
+   const zone=p.split(".")[1].split("[")[0];
    sp.group="Fish level ranges";
-   sp.name=human(p.split(".")[1].split("[")[0])+" · "+(p.endsWith("[1]")?"Minimum":"Maximum");
+   sp.name=(ISLAND_NAMES[zone]||human(zone))+" · "+(p.endsWith("[1]")?"Minimum":"Maximum");
  }
  if(mod==="CharacterConfig")sp.name=human(p.split(".")[1].split("[")[0])+" "+sp.name;
  if(p.includes("RarityDistanceBands"))sp.group="Visible fish · distance bands";
  if(p.startsWith("Abilities."))sp.name=sp.name+" · Ability";
  if(p.startsWith("LineRun.ReserveByReel"))sp.group="Starting line reserve";
- if(p.startsWith("Routes."))sp.group=human(p.split(".")[1].replace(/^skiff_/,""));
+ if(mod==="SkiffConfig" && p.startsWith("Routes.")){const id=p.split(".")[1];sp.group=ISLAND_NAMES[id]||human(id.replace(/^skiff_/,""));}
+ if(mod==="IslandFogConfig" && p.startsWith("Rings[")){const id=p.slice(6,p.indexOf("]"));sp.group=ISLAND_NAMES[id]||human(id);}
+ if(mod==="MarinaConfig" && p.startsWith("Boats.")){const id=p.split(".")[1];sp.group=BOAT_NAMES[id]||human(id);}
  const slot=p.match(/^(?:SectionSpawnWeights\.([\w_]+)|ExpeditionSpawnWeights)\[(\d+)\]\.Weight$/);
  if(mod==="FishConfig"&&slot){
   const zone=slot[1]||"expedition", fish=spawnRoster[zone]?.[Number(slot[2])-1];
-  sp.group="Spawn weights › "+human(zone);
+  sp.group="Spawn weights › "+(ISLAND_NAMES[zone]||human(zone));
   sp.name="Slot "+slot[2]+(fish?" · "+human(fish):"")+" · Weight";
  }
  const help=reference(mod,p,infoFor(INFO,mod,p)) || {unit:"setting",text:"New setting from the game. Check the source path before changing its default."};
