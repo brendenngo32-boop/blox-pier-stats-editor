@@ -1026,39 +1026,26 @@ function shadeHex(hex, f) {
   const b = Math.min(255, Math.max(0, Math.round((n & 255) * f)));
   return `rgb(${r},${g},${b})`;
 }
-function drawFishModel(canvas, parts, yaw = 0.5, pitch = -0.18) {
+function drawFishModel(canvas, model, yaw = 0.5, pitch = -0.18) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const w = canvas.width, h = canvas.height;
   ctx.clearRect(0, 0, w, h);
-  if (!parts || !parts.length) {
+  if (!model || (Array.isArray(model) && !model.length)) {
     ctx.fillStyle = "#6e879c"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
     ctx.fillText("No 3D", w / 2, h / 2 + 4);
     return;
   }
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-  const scale = Math.min(w, h) * 0.92;
+  const project = (wx, wy, wz) => {
+    const x1 = wx * cy + wz * sy, z1 = -wx * sy + wz * cy;
+    return [x1, wy * cp - z1 * sp, wy * sp + z1 * cp];
+  };
+  let scale = Math.min(w, h) * 0.92;
   const polys = [];
-  for (const part of parts) {
-    const [px, py, pz] = part.p, [rx, ry, rz] = part.r, [sx, sy2, sz] = part.s;
-    const cx = Math.cos(rx), sxr = Math.sin(rx), cyr = Math.cos(ry), syr = Math.sin(ry), cz = Math.cos(rz), szr = Math.sin(rz);
-    const m00 = cyr * cz, m01 = -cyr * szr, m02 = syr;
-    const m10 = cx * szr + sxr * syr * cz, m11 = cx * cz - sxr * syr * szr, m12 = -sxr * cyr;
-    const m20 = sxr * szr - cx * syr * cz, m21 = sxr * cz + cx * syr * szr, m22 = cx * cyr;
-    const isW = part.sh === "w";
-    const baseV = isW ? WEDGE_VERTS : BOX_VERTS;
-    const faces = isW ? WEDGE_FACES : BOX_FACES;
-    const tv = baseV.map(([vx, vy, vz]) => {
-      const lx = vx * sx * 0.5, ly = vy * sy2 * 0.5, lz = vz * sz * 0.5;
-      const wx = px + m00 * lx + m01 * ly + m02 * lz;
-      const wy = py + m10 * lx + m11 * ly + m12 * lz;
-      const wz = pz + m20 * lx + m21 * ly + m22 * lz;
-      const x1 = wx * cy + wz * sy, z1 = -wx * sy + wz * cy;
-      const y2 = wy * cp - z1 * sp, z2 = wy * sp + z1 * cp;
-      return [x1, y2, z2];
-    });
-    for (const f of faces) {
-      const a = tv[f[0]], b = tv[f[1]], c = tv[f[2]];
+  const addFaces = (vertices, faces, color) => {
+    for (const face of faces) {
+      const a = vertices[face[0]], b = vertices[face[1]], c = vertices[face[2]];
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
       const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -1066,8 +1053,45 @@ function drawFishModel(canvas, parts, yaw = 0.5, pitch = -0.18) {
       const nLen = Math.hypot(nx, ny, nz) || 1;
       const light = Math.max(0.42, Math.min(1.18, 0.62 + 0.52 * ((nx * 0.35 + ny * 0.72 + nz * 0.6) / nLen)));
       let avgZ = 0;
-      const pts = f.map((idx) => { avgZ += tv[idx][2]; return [w / 2 + tv[idx][0] * scale, h / 2 - tv[idx][1] * scale]; });
-      polys.push({ z: avgZ / f.length, pts, col: shadeHex(part.c, light) });
+      const pts = face.map((idx) => {
+        const [x, y, z] = vertices[idx];
+        avgZ += z;
+        return [w / 2 + x * scale, h / 2 - y * scale];
+      });
+      polys.push({ z: avgZ / face.length, pts, col: shadeHex(color, light) });
+    }
+  };
+  if (Array.isArray(model)) {
+    for (const part of model) {
+      const [px, py, pz] = part.p, [rx, ry, rz] = part.r, [sx, sy2, sz] = part.s;
+      const cx = Math.cos(rx), sxr = Math.sin(rx), cyr = Math.cos(ry), syr = Math.sin(ry), cz = Math.cos(rz), szr = Math.sin(rz);
+      const m00 = cyr * cz, m01 = -cyr * szr, m02 = syr;
+      const m10 = cx * szr + sxr * syr * cz, m11 = cx * cz - sxr * syr * szr, m12 = -sxr * cyr;
+      const m20 = sxr * szr - cx * syr * cz, m21 = sxr * cz + cx * syr * szr, m22 = cx * cyr;
+      const isW = part.sh === "w";
+      const baseV = isW ? WEDGE_VERTS : BOX_VERTS;
+      const faces = isW ? WEDGE_FACES : BOX_FACES;
+      const vertices = baseV.map(([vx, vy, vz]) => {
+        const lx = vx * sx * 0.5, ly = vy * sy2 * 0.5, lz = vz * sz * 0.5;
+        return project(
+          px + m00 * lx + m01 * ly + m02 * lz,
+          py + m10 * lx + m11 * ly + m12 * lz,
+          pz + m20 * lx + m21 * ly + m22 * lz,
+        );
+      });
+      addFaces(vertices, faces, part.c);
+    }
+  } else {
+    const vertices = model.vertices.map(([x, y, z]) => project(x, y, z));
+    // Meshes are centered and normalized to unit length. Zoom out only enough to keep them in frame.
+    let halfWidth = 0.5, halfHeight = 0;
+    for (const [x, y] of vertices) {
+      halfWidth = Math.max(halfWidth, Math.abs(x));
+      halfHeight = Math.max(halfHeight, Math.abs(y));
+    }
+    scale = Math.min((w - 8) / (2 * halfWidth), (h - 8) / (2 * halfHeight));
+    for (const [color, faces] of Object.entries(model.facesByColor)) {
+      addFaces(vertices, faces, color);
     }
   }
   polys.sort((a, b) => a.z - b.z);
@@ -1082,9 +1106,11 @@ function drawFishModel(canvas, parts, yaw = 0.5, pitch = -0.18) {
 }
 function attachFishCanvas(canvas, speciesId) {
   const sp = fishAssets && fishAssets.species[speciesId];
-  const parts = fishAssets && fishAssets.models[(sp && sp.modelId) || speciesId];
-  let yaw = 0.5, pitch = -0.18;
-  drawFishModel(canvas, parts, yaw, pitch);
+  const modelId = (sp && sp.modelId) || speciesId;
+  const mesh = fishAssets?.meshes?.[modelId];
+  const model = mesh || fishAssets?.models[modelId];
+  let yaw = mesh ? 0.3 : 0.5, pitch = mesh ? -0.08 : -0.18;
+  drawFishModel(canvas, model, yaw, pitch);
   canvas.onpointerdown = (e) => {
     e.stopPropagation();
     const startX = e.clientX, startY = e.clientY, baseYaw = yaw, basePitch = pitch;
@@ -1092,7 +1118,7 @@ function attachFishCanvas(canvas, speciesId) {
     const move = (ev) => {
       yaw = baseYaw + (ev.clientX - startX) * 0.03;
       pitch = Math.max(-1.2, Math.min(1.2, basePitch + (ev.clientY - startY) * 0.02));
-      drawFishModel(canvas, parts, yaw, pitch);
+      drawFishModel(canvas, model, yaw, pitch);
     };
     const up = () => { canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up); };
     canvas.addEventListener("pointermove", move);
@@ -1131,7 +1157,7 @@ async function loadZonesView() {
     $("zoneResetBtn").onclick = () => setIslandPool($("zoneSelect").value, defaultIslandPool($("zoneSelect").value, state.defaults));
   }
   if (!fishAssets) {
-    try { fishAssets = await fetch("fish-models.json").then((r) => r.json()); }
+    try { fishAssets = await fetch("fish-models.json?v=2").then((r) => r.json()); }
     catch { fishAssets = { models: {}, species: {} }; }
   }
   renderZonesView();

@@ -304,3 +304,47 @@ test("fish-models.json and Islands drag-and-drop view with 3D previews are wired
   assert.match(htmlSource, /drawFishModel/);
   assert.match(htmlSource, /draggable/);
 });
+
+test("Astral Oarfish fills its preview with a rotatable silhouette", () => {
+  const fishAssets = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
+  const script = htmlSource.slice(htmlSource.indexOf("let fishAssets = null;"), htmlSource.indexOf("function getIslandPool("));
+  const preview = vm.runInNewContext(script + "\nfishAssets = assets; attachFishCanvas;", { assets: fishAssets });
+  let points = [];
+  const context = {
+    clearRect() { points = []; },
+    beginPath() {},
+    closePath() {},
+    moveTo(x, y) { points.push([x, y]); },
+    lineTo(x, y) { points.push([x, y]); },
+    fill() {},
+    fillText() { assert.fail("Expected a 3D preview"); },
+  };
+  const listeners = new Map();
+  const canvas = {
+    width: 68,
+    height: 50,
+    getContext: () => context,
+    setPointerCapture() {},
+    addEventListener: (name, handler) => listeners.set(name, handler),
+    removeEventListener: (name) => listeners.delete(name),
+  };
+
+  preview(canvas, "astral_oarfish");
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  assert.ok(Math.max(...xs) - Math.min(...xs) >= canvas.width * 0.75, "The long silhouette should use most of the card width");
+  assert.ok(Math.max(...ys) - Math.min(...ys) >= canvas.height * 0.4, "The fins should extend visibly above and below the body");
+  const tail = points.filter(([x]) => x < canvas.width * 0.16);
+  assert.ok(tail.some(([, y]) => y < canvas.height * 0.4) && tail.some(([, y]) => y > canvas.height * 0.6),
+    "The forked tail should be visible on the left");
+  const initial = points;
+
+  canvas.onpointerdown({ clientX: 0, clientY: 0, pointerId: 1, stopPropagation() {} });
+  listeners.get("pointermove")({ clientX: 28, clientY: 18 });
+  listeners.get("pointerup")();
+  assert.notDeepEqual(points, initial, "Dragging should redraw the fish at a new angle");
+  for (const view of [initial, points]) {
+    assert.ok(view.length > 0);
+    assert.ok(view.every(([x, y]) => x > 0 && x < canvas.width && y > 0 && y < canvas.height), "The silhouette should fit inside the card");
+  }
+});
