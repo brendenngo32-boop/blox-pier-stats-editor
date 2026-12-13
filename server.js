@@ -105,6 +105,15 @@ async function currentUser(req) {
 
 // ---------- Values and change log ----------
 
+function cleanSpawnPool(defaults, p, v) {
+  if (!/^SectionSpawnWeights\.[a-z0-9_]+$/.test(p) || !Array.isArray(v)) return null;
+  if (!defaults.FishConfig || defaults.FishConfig[`${p}[1].Weight`] === undefined) return null;
+  const cleaned = v
+    .filter((e) => e && typeof e === "object" && typeof e.SpeciesId === "string" && e.SpeciesId.trim() && typeof e.Weight === "number" && Number.isFinite(e.Weight) && e.Weight >= 0)
+    .map((e) => ({ SpeciesId: e.SpeciesId.trim(), Weight: e.Weight }));
+  return cleaned.length ? cleaned : null;
+}
+
 // Keep only real changes: known paths whose value differs from the code default and has the same type.
 function cleanOverrides(input) {
   const defaults = readJson(FILES.defaults, {});
@@ -112,6 +121,11 @@ function cleanOverrides(input) {
   for (const [mod, entries] of Object.entries(input || {})) {
     if (!defaults[mod] || typeof entries !== "object" || !entries) continue;
     for (const [p, v] of Object.entries(entries)) {
+      if (mod === "FishConfig" && Array.isArray(v)) {
+        const pool = cleanSpawnPool(defaults, p, v);
+        if (pool) (out[mod] = out[mod] || {})[p] = pool;
+        continue;
+      }
       const d = defaults[mod][p];
       if (d === undefined || typeof d !== typeof v) continue;
       if (typeof v === "number" && !Number.isFinite(v)) continue;
@@ -133,7 +147,7 @@ function diff(before, after) {
       const d = defaults[mod] ? defaults[mod][p] : undefined;
       const from = before && before[mod] && p in before[mod] ? before[mod][p] : d;
       const to = after && after[mod] && p in after[mod] ? after[mod][p] : d;
-      if (from !== to) changes.push({ module: mod, path: p, from, to });
+      if (JSON.stringify(from) !== JSON.stringify(to)) changes.push({ module: mod, path: p, from, to });
     }
   }
   return changes;
@@ -274,6 +288,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/reference.js") {
       return send(res, 200, fs.readFileSync(path.join(DIR, "docs", "reference.js")), "text/javascript; charset=utf-8");
+    }
+    if (req.method === "GET" && url.pathname === "/fish-models.json") {
+      return send(res, 200, fs.readFileSync(path.join(DIR, "docs", "fish-models.json")), "application/json; charset=utf-8");
     }
     // The local editor talks to this server, not the hosted Worker.
     if (req.method === "GET" && url.pathname === "/config.js") {

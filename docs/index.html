@@ -92,7 +92,22 @@
   .tabs button { background: transparent; color: #d6e6f3; border: 0; padding: 6px 12px; border-radius: 8px; }
   .tabs button.on { background: #fff; color: var(--navy); font-weight: 600; }
   .view { flex: 1; overflow-y: auto; padding: 16px 24px 40px; }
-  .view[hidden], body.other-view main, body.other-view footer, body.other-view .values-only { display: none !important; }
+  .view[hidden], body.other-view:not(.islands-view) main, body.other-view:not(.islands-view) footer, body.other-view:not(.islands-view) .values-only, body.islands-view main { display: none !important; }
+  body.islands-view #islandsView { padding-bottom: 64px; }
+  .island-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  @media(max-width:960px){ .island-grid { grid-template-columns: 1fr; } }
+  .drop-pane { background: var(--paper); border: 2px dashed var(--line); border-radius: 12px; padding: 12px; min-height: 360px; transition: border-color .15s, background .15s; }
+  .drop-pane.over { border-color: var(--teal); background: #eff9f8; }
+  .drop-pane h3 { margin: 0 0 8px; color: var(--navy); font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+  .fish-card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #e6eeef; border-radius: 9px; margin-bottom: 8px; background: #fff; cursor: grab; user-select: none; }
+  .fish-card:active { cursor: grabbing; }
+  .fish-card.in-pool { opacity: .62; background: #f6f9fa; }
+  .fish-card .meta { flex: 1; min-width: 0; }
+  .fish-card .meta b { display: block; color: var(--navy); font-size: 13.5px; }
+  .fish-card .meta small { color: var(--muted); font-size: 11.5px; }
+  .fish-card input[type=number] { width: 74px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; font: inherit; text-align: right; }
+  .fish3d { width: 68px; height: 50px; border-radius: 7px; background: #142230; flex-shrink: 0; cursor: ew-resize; }
+  .rarity-tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; margin-right: 4px; background: #eef4f7; color: #365063; }
   .card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
   .card h3 { margin: 0 0 2px; color: var(--navy); font-size: 17px; }
   .card .meta { color: var(--muted); font-size: 13px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
@@ -184,7 +199,7 @@
 <body>
 <header>
   <h1>Blox Pier <span>Stats Editor</span></h1>
-  <div class="tabs" role="tablist"><button class="on" data-view="values">Game values</button><button data-view="players">Players</button><button data-view="boards">Leaderboards</button></div>
+  <div class="tabs" role="tablist"><button class="on" data-view="values">Game values</button><button data-view="islands">Islands</button><button data-view="players">Players</button><button data-view="boards">Leaderboards</button></div>
   <span class="pill values-only" id="robloxPill">Checking Roblox…</span>
   <span class="spacer"></span>
   <span class="who" id="who" hidden></span>
@@ -213,6 +228,31 @@
     <div id="groups"></div>
   </section>
 </main>
+<section class="view" id="islandsView" hidden>
+  <div class="bar">
+    <select id="islandSelect" aria-label="Select island"></select>
+    <button id="islandResetBtn">Reset island pool</button>
+    <span class="spacer"></span>
+    <span style="color:var(--muted);font-size:12.5px">Drag fish between the Catalog and Island Pool to add or remove. Drag any 3D fish to spin it.</span>
+  </div>
+  <div class="island-grid">
+    <div class="drop-pane" id="islandPoolDrop">
+      <h3><span>Island Spawn Pool</span><span id="islandPoolCount" class="badge"></span></h3>
+      <div id="islandPoolList"></div>
+    </div>
+    <div class="drop-pane" id="fishCatalogDrop">
+      <h3><span>Fish Catalog (drag out of pool to remove)</span><span id="fishCatalogCount" class="badge"></span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <input type="search" id="fishCatalogSearch" placeholder="Search fish, e.g. barracuda, snapper…">
+        <select id="fishRarityFilter">
+          <option value="">All rarities</option>
+          <option>Common</option><option>Uncommon</option><option>Rare</option><option>Epic</option><option>Legendary</option><option>Mythic</option>
+        </select>
+      </div>
+      <div id="fishCatalogList"></div>
+    </div>
+  </div>
+</section>
 <section class="view" id="playersView" hidden>
   <div class="bar">
     <input type="search" id="playerQuery" placeholder="Roblox username or user ID">
@@ -458,7 +498,10 @@ function value(mod, p) {
 }
 function changedCount(mod) { return Object.keys(state.overrides[mod] || {}).length; }
 function totalChanges() { return Object.keys(state.defaults).reduce((n, m) => n + changedCount(m), 0); }
-function fmt(v) { return typeof v === "boolean" ? (v ? "on" : "off") : String(v); }
+function fmt(v) {
+  if (Array.isArray(v)) return v.map((e) => (e && typeof e === "object" && e.SpeciesId ? `${e.SpeciesId}:${e.Weight}` : String(e))).join(", ");
+  return typeof v === "boolean" ? (v ? "on" : "off") : String(v);
+}
 
 function setValue(mod, p, v) {
   const d = state.defaults[mod][p];
@@ -611,6 +654,15 @@ function describe(mod,p){
  const help=reference(mod,p,infoFor(INFO,mod,p)) || {unit:"setting",text:"New setting from the game. Check the source path before changing its default."};
  if(slot) return {...sp,cat,help:{...help,text:help.text+" Fish names follow the December 12 Studio snapshot. Verify the slot if the roster changed."}};
  return {...sp,cat,help};
+}
+function defaultIslandPool(zoneId, defaultsObj, rosterObj) {
+  const roster = (rosterObj || (typeof spawnRoster !== "undefined" ? spawnRoster : {}))[zoneId] || [];
+  const fc = (defaultsObj && defaultsObj.FishConfig) || {};
+  return roster.map((entry, idx) => {
+    const id = typeof entry === "string" ? entry : entry.id;
+    const w = fc[`SectionSpawnWeights.${zoneId}[${idx + 1}].Weight`];
+    return { SpeciesId: id, Weight: typeof w === "number" ? w : 10 };
+  });
 }
 function formatListSource(info){
  if(info&&info.source==="game")return`Value list from the live game (place v${info.placeVersion}, ${new Date(info.updated).toLocaleString()})`;
@@ -780,7 +832,7 @@ function diffLines() {
     for (const p of keys) {
       const before = pub[mod] && p in pub[mod] ? pub[mod][p] : state.defaults[mod] && state.defaults[mod][p];
       const after = value(mod, p);
-      if (before !== after) lines.push(`${sectionName(mod)}: ${p}  ${fmt(before)} → ${fmt(after)}`);
+      if (JSON.stringify(before) !== JSON.stringify(after)) lines.push(`${sectionName(mod)}: ${p}  ${fmt(before)} → ${fmt(after)}`);
     }
   }
   return lines;
@@ -917,10 +969,241 @@ function showView(v) {
   currentView = v;
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
   document.body.classList.toggle("other-view", v !== "values");
+  document.body.classList.toggle("islands-view", v === "islands");
+  $("islandsView").hidden = v !== "islands";
   $("playersView").hidden = v !== "players";
   $("boardsView").hidden = v !== "boards";
+  if (v === "islands") loadIslandsView();
   if (v === "boards" && !$("boardSelect").options.length) loadBoards();
   if (v === "players") $("playerQuery").focus();
+}
+
+// ---------- islands & 3D fish models ----------
+const ISLAND_ZONES = [
+  ["isle_reef0", "Coral Cay (Rebirth 1 · Lv 8–10)"],
+  ["isle_lantern1", "Mangrove Marsh (Rebirth 2 · Lv 17–20)"],
+  ["isle_wreck2", "Shipwreck Cove (Rebirth 3 · Lv 27–30)"],
+  ["isle_reef3", "Frostbite Island (Rebirth 4 · Lv 37–40)"],
+  ["isle_wreck4", "Ember Atoll (Rebirth 5 · Lv 47–50)"],
+  ["isle_lantern5", "Celestial Isle (Rebirth 6 · Lv 57–60)"],
+  ["skiff_canopy", "Emerald Canopy / Rainforest (Lv 10–13)"],
+  ["skiff_reef", "Reef Buoy (Lv 3–5)"],
+  ["skiff_wreck", "Wreck Buoy (Lv 6–8)"],
+  ["skiff_lantern", "Lantern Flats Buoy (Lv 9–11)"],
+  ["skiff_kelp", "Kelp Buoy (Lv 12–15)"],
+  ["skiff_bluewater", "Bluewater Bank Buoy (Lv 16–19)"],
+];
+let fishAssets = null;
+const BOX_VERTS = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+const BOX_FACES = [[0,3,2,1],[4,5,6,7],[0,1,5,4],[3,7,6,2],[0,4,7,3],[1,2,6,5]];
+const WEDGE_VERTS = [[-1,-1,-1],[1,-1,-1],[-1,-1,1],[1,-1,1],[-1,1,1],[1,1,1]];
+const WEDGE_FACES = [[0,1,3,2],[2,3,5,4],[0,4,5,1],[0,2,4],[1,5,3]];
+function shadeHex(hex, f) {
+  const n = parseInt(hex, 16) || 0x7799bb;
+  const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * f)));
+  const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * f)));
+  const b = Math.min(255, Math.max(0, Math.round((n & 255) * f)));
+  return `rgb(${r},${g},${b})`;
+}
+function drawFishModel(canvas, parts, yaw = 0.5, pitch = -0.18) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  if (!parts || !parts.length) {
+    ctx.fillStyle = "#6e879c"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("No 3D", w / 2, h / 2 + 4);
+    return;
+  }
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const scale = Math.min(w, h) * 0.92;
+  const polys = [];
+  for (const part of parts) {
+    const [px, py, pz] = part.p, [rx, ry, rz] = part.r, [sx, sy2, sz] = part.s;
+    const cx = Math.cos(rx), sxr = Math.sin(rx), cyr = Math.cos(ry), syr = Math.sin(ry), cz = Math.cos(rz), szr = Math.sin(rz);
+    const m00 = cyr * cz, m01 = -cyr * szr, m02 = syr;
+    const m10 = cx * szr + sxr * syr * cz, m11 = cx * cz - sxr * syr * szr, m12 = -sxr * cyr;
+    const m20 = sxr * szr - cx * syr * cz, m21 = sxr * cz + cx * syr * szr, m22 = cx * cyr;
+    const isW = part.sh === "w";
+    const baseV = isW ? WEDGE_VERTS : BOX_VERTS;
+    const faces = isW ? WEDGE_FACES : BOX_FACES;
+    const tv = baseV.map(([vx, vy, vz]) => {
+      const lx = vx * sx * 0.5, ly = vy * sy2 * 0.5, lz = vz * sz * 0.5;
+      const wx = px + m00 * lx + m01 * ly + m02 * lz;
+      const wy = py + m10 * lx + m11 * ly + m12 * lz;
+      const wz = pz + m20 * lx + m21 * ly + m22 * lz;
+      const x1 = wx * cy + wz * sy, z1 = -wx * sy + wz * cy;
+      const y2 = wy * cp - z1 * sp, z2 = wy * sp + z1 * cp;
+      return [x1, y2, z2];
+    });
+    for (const f of faces) {
+      const a = tv[f[0]], b = tv[f[1]], c = tv[f[2]];
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (nz <= 0) continue;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      const light = Math.max(0.42, Math.min(1.18, 0.62 + 0.52 * ((nx * 0.35 + ny * 0.72 + nz * 0.6) / nLen)));
+      let avgZ = 0;
+      const pts = f.map((idx) => { avgZ += tv[idx][2]; return [w / 2 + tv[idx][0] * scale, h / 2 - tv[idx][1] * scale]; });
+      polys.push({ z: avgZ / f.length, pts, col: shadeHex(part.c, light) });
+    }
+  }
+  polys.sort((a, b) => a.z - b.z);
+  for (const poly of polys) {
+    ctx.beginPath();
+    ctx.moveTo(poly.pts[0][0], poly.pts[0][1]);
+    for (let i = 1; i < poly.pts.length; i++) ctx.lineTo(poly.pts[i][0], poly.pts[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = poly.col;
+    ctx.fill();
+  }
+}
+function attachFishCanvas(canvas, speciesId) {
+  const sp = fishAssets && fishAssets.species[speciesId];
+  const parts = fishAssets && fishAssets.models[(sp && sp.modelId) || speciesId];
+  let yaw = 0.5, pitch = -0.18;
+  drawFishModel(canvas, parts, yaw, pitch);
+  canvas.onpointerdown = (e) => {
+    e.stopPropagation();
+    const startX = e.clientX, startY = e.clientY, baseYaw = yaw, basePitch = pitch;
+    canvas.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      yaw = baseYaw + (ev.clientX - startX) * 0.03;
+      pitch = Math.max(-1.2, Math.min(1.2, basePitch + (ev.clientY - startY) * 0.02));
+      drawFishModel(canvas, parts, yaw, pitch);
+    };
+    const up = () => { canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up); };
+    canvas.addEventListener("pointermove", move);
+    canvas.addEventListener("pointerup", up);
+  };
+}
+function getIslandPool(zoneId) {
+  const key = "SectionSpawnWeights." + zoneId;
+  const ov = state.overrides.FishConfig && state.overrides.FishConfig[key];
+  if (Array.isArray(ov)) return ov.map((e) => ({ SpeciesId: e.SpeciesId, Weight: e.Weight }));
+  return defaultIslandPool(zoneId, state.defaults);
+}
+function setIslandPool(zoneId, pool) {
+  const key = "SectionSpawnWeights." + zoneId;
+  const def = defaultIslandPool(zoneId, state.defaults);
+  const fc = (state.overrides.FishConfig = state.overrides.FishConfig || {});
+  // Clear per-slot scalar weights when managing full pool list so overrides stay unified.
+  for (const k of Object.keys(fc)) {
+    if (k.startsWith(key + "[")) delete fc[k];
+  }
+  if (JSON.stringify(pool) === JSON.stringify(def)) delete fc[key];
+  else fc[key] = pool;
+  if (!Object.keys(fc).length) delete state.overrides.FishConfig;
+  saveLocal();
+  refreshChrome();
+  renderIslandsView();
+}
+async function loadIslandsView() {
+  if (!$("islandSelect").options.length) {
+    $("islandSelect").innerHTML = ISLAND_ZONES.map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join("");
+    $("islandSelect").onchange = renderIslandsView;
+    $("fishCatalogSearch").oninput = renderIslandsView;
+    $("fishRarityFilter").onchange = renderIslandsView;
+    $("islandResetBtn").onclick = () => setIslandPool($("islandSelect").value, defaultIslandPool($("islandSelect").value, state.defaults));
+  }
+  if (!fishAssets) {
+    try { fishAssets = await fetch("fish-models.json").then((r) => r.json()); }
+    catch { fishAssets = { models: {}, species: {} }; }
+  }
+  renderIslandsView();
+}
+function renderIslandsView() {
+  const zoneId = $("islandSelect").value || ISLAND_ZONES[0][0];
+  const pool = getIslandPool(zoneId);
+  const inPool = new Set(pool.map((e) => e.SpeciesId));
+  const totalW = pool.reduce((s, e) => s + (Number(e.Weight) || 0), 0);
+  $("islandPoolCount").textContent = pool.length + " species";
+
+  const poolBox = $("islandPoolList");
+  poolBox.replaceChildren();
+  pool.forEach((entry, idx) => {
+    const sp = (fishAssets && fishAssets.species[entry.SpeciesId]) || { name: human(entry.SpeciesId), rarity: "Common", minLb: 0, maxLb: 0 };
+    const card = document.createElement("div");
+    card.className = "fish-card";
+    card.draggable = true;
+    card.ondragstart = (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ from: "pool", speciesId: entry.SpeciesId }));
+    const cvs = document.createElement("canvas");
+    cvs.className = "fish3d"; cvs.width = 68; cvs.height = 50;
+    const pct = totalW > 0 ? ((entry.Weight / totalW) * 100).toFixed(1) : "0.0";
+    card.innerHTML = `<div class="meta"><b>${esc(sp.name)}</b><small><span class="rarity-tag">${esc(sp.rarity)}</span>${pct}% chance · ${sp.minLb}–${sp.maxLb} lb</small></div>`;
+    card.prepend(cvs);
+    const wInput = document.createElement("input");
+    wInput.type = "number"; wInput.min = "0"; wInput.step = "any"; wInput.value = entry.Weight;
+    wInput.title = "Spawn weight";
+    wInput.onchange = () => {
+      const v = Number(wInput.value);
+      if (!Number.isFinite(v) || v < 0) { wInput.value = entry.Weight; return; }
+      const next = pool.map((p, i) => (i === idx ? { SpeciesId: p.SpeciesId, Weight: v } : p));
+      setIslandPool(zoneId, next);
+    };
+    const rmBtn = document.createElement("button");
+    rmBtn.textContent = "Remove";
+    rmBtn.disabled = pool.length <= 1;
+    rmBtn.onclick = () => {
+      if (pool.length <= 1) return;
+      setIslandPool(zoneId, pool.filter((_, i) => i !== idx));
+    };
+    card.append(wInput, rmBtn);
+    poolBox.append(card);
+    attachFishCanvas(cvs, entry.SpeciesId);
+  });
+
+  const q = $("fishCatalogSearch").value.trim().toLowerCase();
+  const rar = $("fishRarityFilter").value;
+  const allSpecies = Object.values((fishAssets && fishAssets.species) || {}).filter((sp) =>
+    (!rar || sp.rarity === rar) && (!q || sp.name.toLowerCase().includes(q) || sp.id.toLowerCase().includes(q))
+  ).sort((a, b) => a.name.localeCompare(b.name));
+  $("fishCatalogCount").textContent = allSpecies.length + " fish";
+
+  const catBox = $("fishCatalogList");
+  catBox.replaceChildren();
+  for (const sp of allSpecies) {
+    const exists = inPool.has(sp.id);
+    const card = document.createElement("div");
+    card.className = "fish-card" + (exists ? " in-pool" : "");
+    card.draggable = !exists;
+    if (!exists) card.ondragstart = (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ from: "catalog", speciesId: sp.id }));
+    const cvs = document.createElement("canvas");
+    cvs.className = "fish3d"; cvs.width = 68; cvs.height = 50;
+    card.innerHTML = `<div class="meta"><b>${esc(sp.name)}</b><small><span class="rarity-tag">${esc(sp.rarity)}</span>${sp.minLb}–${sp.maxLb} lb · ${sp.coins} coins</small></div>`;
+    card.prepend(cvs);
+    const addBtn = document.createElement("button");
+    addBtn.className = exists ? "" : "primary";
+    addBtn.textContent = exists ? "On island" : "+ Add";
+    addBtn.disabled = exists;
+    addBtn.onclick = () => {
+      if (exists) return;
+      setIslandPool(zoneId, [...pool, { SpeciesId: sp.id, Weight: 15 }]);
+    };
+    card.append(addBtn);
+    catBox.append(card);
+    attachFishCanvas(cvs, sp.id);
+  }
+
+  const wireDrop = (el, onDropPayload) => {
+    el.ondragover = (e) => { e.preventDefault(); el.classList.add("over"); };
+    el.ondragleave = () => el.classList.remove("over");
+    el.ondrop = (e) => {
+      e.preventDefault(); el.classList.remove("over");
+      try { onDropPayload(JSON.parse(e.dataTransfer.getData("text/plain"))); } catch {}
+    };
+  };
+  wireDrop($("islandPoolDrop"), (d) => {
+    if (d && d.from === "catalog" && d.speciesId && !inPool.has(d.speciesId)) {
+      setIslandPool(zoneId, [...pool, { SpeciesId: d.speciesId, Weight: 15 }]);
+    }
+  });
+  wireDrop($("fishCatalogDrop"), (d) => {
+    if (d && d.from === "pool" && d.speciesId && pool.length > 1) {
+      setIslandPool(zoneId, pool.filter((p) => p.SpeciesId !== d.speciesId));
+    }
+  });
 }
 
 // ---------- players ----------

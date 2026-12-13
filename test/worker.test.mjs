@@ -325,3 +325,57 @@ test("POST /api/roblox/import-published replaces D1 overrides with live Roblox v
   assert.equal(db._logs.length, 1);
   assert.equal(db._logs[0].action, "pull");
 });
+
+test("POST /api/overrides validates and preserves FishConfig SectionSpawnWeights pool arrays", async (t) => {
+  const db = createMemoryD1();
+  const env = makeEnv(auth, db);
+
+  db._kv.set("defaults", JSON.stringify({
+    values: {
+      FishConfig: {
+        "SectionSpawnWeights.isle_reef0[1].Weight": 28,
+      },
+    },
+    source: "game",
+    placeVersion: 30,
+    hash: "h",
+    updated: "2026-12-01T00:00:00.000Z",
+  }));
+
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("securetoken@system.gserviceaccount.com")) {
+      return jsonResponse({ keys: [auth.jwk] }, 200, { "cache-control": "max-age=3600" });
+    }
+    throw new Error("Unexpected fetch: " + url);
+  };
+
+  const res = await worker.fetch(new Request("https://worker.test/api/overrides", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + auth.token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      overrides: {
+        FishConfig: {
+          "SectionSpawnWeights.isle_reef0": [
+            { SpeciesId: "barracuda", Weight: 60 },
+            { SpeciesId: "wahoo", Weight: 40 },
+            { SpeciesId: "", Weight: 10 },
+            { SpeciesId: "bad_weight", Weight: -5 },
+          ],
+          "SectionSpawnWeights.unknown_zone": [{ SpeciesId: "whiting", Weight: 10 }],
+        },
+      },
+    }),
+  }), env);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.overrides, {
+    FishConfig: {
+      "SectionSpawnWeights.isle_reef0": [
+        { SpeciesId: "barracuda", Weight: 60 },
+        { SpeciesId: "wahoo", Weight: 40 },
+      ],
+    },
+  });
+});

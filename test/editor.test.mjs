@@ -56,7 +56,7 @@ function loadIndexHelpers() {
   const idx = mainScript.indexOf("function renderNav()");
   assert.ok(idx > 0, "Expected function renderNav() in docs/index.html");
   const headScript = mainScript.slice(0, idx);
-  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor, formatListSource };`, ctx);
+  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor, formatListSource, defaultIslandPool };`, ctx);
   return ctx.__exports;
 }
 
@@ -273,4 +273,30 @@ test("website includes Pull from Roblox button, handlers, and Studio source form
   const serverSource = fs.readFileSync(path.join(rootDir, "server.js"), "utf8");
   assert.match(serverSource, /\/api\/roblox\/pull/);
   assert.match(serverSource, /\/api\/roblox\/import-published/);
+  assert.match(serverSource, /fish-models\.json/);
+});
+
+test("fish-models.json and Islands drag-and-drop view with 3D previews are wired up", () => {
+  const fishModelsPath = path.join(rootDir, "docs", "fish-models.json");
+  assert.ok(fs.existsSync(fishModelsPath), "Missing docs/fish-models.json");
+  const fm = JSON.parse(fs.readFileSync(fishModelsPath, "utf8"));
+  assert.equal(Object.keys(fm.models || {}).length, 49);
+  assert.ok(Object.keys(fm.species || {}).length >= 45);
+  for (const [id, sp] of Object.entries(fm.species)) {
+    if (sp.modelId) {
+      assert.ok(Array.isArray(fm.models[sp.modelId]) && fm.models[sp.modelId].length > 0, `Missing model parts for ${id} -> ${sp.modelId}`);
+    }
+  }
+
+  const ui = loadIndexHelpers();
+  assert.equal(typeof ui.defaultIslandPool, "function");
+  const coralPool = ui.defaultIslandPool("isle_reef0", defaults);
+  assert.ok(Array.isArray(coralPool) && coralPool.length >= 4);
+  assert.equal(coralPool[0].SpeciesId, "sergeant_major");
+  assert.ok(coralPool[0].Weight > 0);
+
+  assert.match(htmlSource, /data-view="islands"/);
+  assert.match(htmlSource, /id="islandsView"/);
+  assert.match(htmlSource, /drawFishModel/);
+  assert.match(htmlSource, /draggable/);
 });

@@ -145,11 +145,25 @@ async function readLog(env, limit) {
 
 // ---------- values ----------
 
+function cleanSpawnPool(defaults, p, v) {
+  if (!/^SectionSpawnWeights\.[a-z0-9_]+$/.test(p) || !Array.isArray(v)) return null;
+  if (!defaults.FishConfig || defaults.FishConfig[`${p}[1].Weight`] === undefined) return null;
+  const cleaned = v
+    .filter((e) => e && typeof e === "object" && typeof e.SpeciesId === "string" && e.SpeciesId.trim() && typeof e.Weight === "number" && Number.isFinite(e.Weight) && e.Weight >= 0)
+    .map((e) => ({ SpeciesId: e.SpeciesId.trim(), Weight: e.Weight }));
+  return cleaned.length ? cleaned : null;
+}
+
 function cleanOverrides(defaults, input) {
   const out = {};
   for (const [mod, entries] of Object.entries(input || {})) {
     if (!defaults[mod] || typeof entries !== "object" || !entries) continue;
     for (const [p, v] of Object.entries(entries)) {
+      if (mod === "FishConfig" && Array.isArray(v)) {
+        const pool = cleanSpawnPool(defaults, p, v);
+        if (pool) (out[mod] = out[mod] || {})[p] = pool;
+        continue;
+      }
       const d = defaults[mod][p];
       if (d === undefined || typeof d !== typeof v) continue;
       if (typeof v === "number" && !Number.isFinite(v)) continue;
@@ -168,7 +182,7 @@ function diff(defaults, before, after) {
       const d = defaults[mod] ? defaults[mod][p] : undefined;
       const from = before && before[mod] && p in before[mod] ? before[mod][p] : d;
       const to = after && after[mod] && p in after[mod] ? after[mod][p] : d;
-      if (from !== to) changes.push({ module: mod, path: p, from, to });
+      if (JSON.stringify(from) !== JSON.stringify(to)) changes.push({ module: mod, path: p, from, to });
     }
   }
   return changes;
