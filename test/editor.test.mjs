@@ -179,29 +179,29 @@ test("defaults.json syncs open main pier, bumped levels, LevelScaling, and Rebir
   assert.equal(defaults.FishConfig["LevelBands.outer_pier[2]"], 15);
   assert.equal(defaults.FishConfig["LevelBands.deep_water[1]"], 16);
   assert.equal(defaults.FishConfig["LevelBands.deep_water[2]"], 20);
-  assert.equal(defaults.FishConfig["LevelBands.isle_reef0[1]"], 8);
-  assert.equal(defaults.FishConfig["LevelBands.isle_reef0[2]"], 10);
-  assert.equal(defaults.FishConfig["LevelBands.isle_lantern1[2]"], 20);
-  assert.equal(defaults.FishConfig["LevelBands.isle_wreck2[2]"], 30);
-  assert.equal(defaults.FishConfig["LevelBands.isle_reef3[2]"], 40);
-  assert.equal(defaults.FishConfig["LevelBands.isle_wreck4[2]"], 50);
-  assert.equal(defaults.FishConfig["LevelBands.isle_lantern5[1]"], 57);
-  assert.equal(defaults.FishConfig["LevelBands.isle_lantern5[2]"], 60);
+  assert.equal(defaults.FishConfig["LevelBands.isle_reef0[1]"], 17);
+  assert.equal(defaults.FishConfig["LevelBands.isle_reef0[2]"], 20);
+  assert.equal(defaults.FishConfig["LevelBands.isle_lantern1[2]"], 36);
+  assert.equal(defaults.FishConfig["LevelBands.isle_wreck2[2]"], 52);
+  assert.equal(defaults.FishConfig["LevelBands.isle_reef3[2]"], 68);
+  assert.equal(defaults.FishConfig["LevelBands.isle_wreck4[2]"], 84);
+  assert.equal(defaults.FishConfig["LevelBands.isle_lantern5[1]"], 95);
+  assert.equal(defaults.FishConfig["LevelBands.isle_lantern5[2]"], 100);
 
   assert.equal(defaults.FishingConfig.FISHING_BASE_XP, 100);
-  assert.equal(defaults.FishingConfig.FISHING_XP_GROWTH, 1.095);
+  assert.equal(defaults.FishingConfig.FISHING_XP_GROWTH, 1.06);
   assert.equal(defaults.FishingConfig.STRENGTH_BASE_XP, 120);
-  assert.equal(defaults.FishingConfig.STRENGTH_XP_GROWTH, 1.09);
+  assert.equal(defaults.FishingConfig.STRENGTH_XP_GROWTH, 1.055);
 
   assert.equal(defaults.FishingConfig.MAX_REBIRTHS, 6);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[1].RequiredFishingLevel"], 10);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[4].Coins"], 75000);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[5].Coins"], 200000);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[6].Coins"], 500000);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[6].RequiredFishingLevel"], 60);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[1].RequiredFishingLevel"], 20);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[4].Coins"], 150000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[5].Coins"], 400000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[6].Coins"], 1000000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[6].RequiredFishingLevel"], 100);
 
   assert.equal(defaults.FishingConfig["LevelScaling.Enabled"], true);
-  assert.equal(defaults.FishingConfig["LevelScaling.MaxFishLevel"], 65);
+  assert.equal(defaults.FishingConfig["LevelScaling.MaxFishLevel"], 105);
   assert.equal(defaults.FishingConfig["LevelScaling.UnderLevelSpeedPerLevel"], 0.045);
   assert.equal(defaults.FishingConfig["LevelScaling.RewardCoinsPerLevel"], 0.1);
   assert.equal(defaults.FishingConfig["LevelScaling.RewardXPPerLevel"], 0.14);
@@ -295,8 +295,11 @@ test("fish-models.json and Islands drag-and-drop view with 3D previews are wired
   assert.equal(coralPool[0].SpeciesId, "sergeant_major");
   assert.ok(coralPool[0].Weight > 0);
 
-  assert.match(htmlSource, /data-view="islands"/);
-  assert.match(htmlSource, /id="islandsView"/);
+  assert.match(htmlSource, /data-view="zones"[^>]*>Zones<\/button>/);
+  assert.match(htmlSource, /id="zonesView"/);
+  assert.match(htmlSource, /shallow_pier/);
+  assert.match(htmlSource, /hut_dock/);
+  assert.match(htmlSource, /ocean_deep/);
   assert.match(htmlSource, /drawFishModel/);
   assert.match(htmlSource, /draggable/);
 });
