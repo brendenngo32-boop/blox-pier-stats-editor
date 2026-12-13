@@ -348,3 +348,18 @@ test("Astral Oarfish fills its preview with a rotatable silhouette", () => {
     assert.ok(view.every(([x, y]) => x > 0 && x < canvas.width && y > 0 && y < canvas.height), "The silhouette should fit inside the card");
   }
 });
+
+test("Astral Encounter groups the single bait price, hook rules and allowed waters", () => {
+  const { describe } = loadIndexHelpers();
+  const cfg = defaults.RodEffectsConfig;
+  assert.equal(cfg["Packs.starfall.Price"], 50000);
+  assert.equal(cfg["Astral.Chance"], 1);
+  assert.equal(cfg["Astral.Locations.ocean_open"], true);
+  const keys = Object.keys(cfg).filter(k => k.startsWith("Astral.") || k === "Packs.starfall.Price");
+  assert.ok(keys.length >= 34);
+  for (const k of keys) {
+    const field = describe("RodEffectsConfig", k);
+    assert.equal(field.cat, "Astral Encounter", k);
+    assert.match(field.help.text, /astral|starfall|oarfish/i, k);
+  }
+});

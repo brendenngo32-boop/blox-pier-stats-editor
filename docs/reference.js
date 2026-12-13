@@ -432,6 +432,22 @@ function lookup(mod,p,tip) {
   const what=({FirstStormDelay:"delay until the first storm",CalmSeconds:"calm period between storms",StormSeconds:"duration of a storm"})[p.split(".")[0]] || (p.includes("Interval")?"interval between these effects":"duration of this weather condition");
   return match("seconds",bound+" bound for the "+what+".");
  }
+ if(mod==="RodEffectsConfig"){
+  if(p==="Packs.starfall.Price")return match("banknotes","Price for one Starfall Essence. Missed casts keep the bait.");
+  if(p.startsWith("Astral.Locations."))return match("toggle","Allow Starfall Essence in this water. Disabled waters reject the hook without spending bait.");
+  const offering={
+   Enabled:["toggle","Enable Starfall Essence purchases and encounters."],
+   Chance:["fraction","Astral chance per valid hook. 1 guarantees an encounter. A failed roll spends one bait and keeps the original fight."],
+   MinimumLevel:["level","Minimum fishing level to buy or use Starfall Essence."],
+   Size:["studs","Astral Oarfish length during the entrance (6–35)."],
+   Duration:["seconds","Length of the skippable Astral scene (3–20)."],
+   Range:["studs","Distance from the hook where others see Astral effects (0–400). Only the angler gets the camera."],
+   Cooldown:["seconds","Wait after triggering Starfall Essence before another activation. 0 allows consecutive hooks."],
+   Difficulty:["multiplier","Divide Oarfish reel progress speed by this value (0.25–4). 2 halves progress speed."],
+   Reward:["multiplier","Multiply Astral Oarfish base sale value and fishing XP for this encounter (0–10)."]
+  };
+  if(p.startsWith("Astral.")&&offering[k])return match(...offering[k]);
+ }
  if(mod==="RodEffectsConfig"&&k.endsWith("Cooldown"))return match("seconds","Wait after a successful activation before this ability can trigger again. Switching rods does not reset it.");
  if(p.startsWith("Packs.")&&mod==="RodEffectsConfig"&&k!=="Price"){
   const target=({worms:"in shallow water",shrimp:"on any cast",squid:"at night or offshore",chum:"on blind casts",roe:"on any cast",minnow:"in rain or thunderstorms"})[p.split(".")[1]];

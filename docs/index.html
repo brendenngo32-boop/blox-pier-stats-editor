@@ -620,6 +620,7 @@ function classify(mod,p) {
   if(/SEASON|TEMP|Temperature|DAY_NIGHT|COLD|Season|WATER/.test(root))return "Time & water";
   return "Bites, luck & mutations";
  }
+ if(mod==="RodEffectsConfig"&&(p.startsWith("Astral.")||p==="Packs.starfall.Price"))return "Astral Encounter";
  if(mod==="RodEffectsConfig")return ({Rods:"Rods & abilities",Abilities:"Rods & abilities",Lines:"Lines",LinePerks:"Lines",Packs:"Consumable bait",PackSize:"Consumable bait",LurePerks:"Reusable lures",Unlocks:"Achievements",Limits:"Balance limits"})[root]||human(root);
  if(mod==="FishConfig")return ({Species:"Species",LevelBands:"Fish levels",SectionSpawnWeights:"Area spawns",ExpeditionSpawnWeights:"Expedition spawns"})[root]||"Appearance";
  if(mod==="MapConfig")return root==="POIs"?"Landmarks":"Map bounds";
@@ -630,6 +631,14 @@ function classify(mod,p) {
 }
 function describe(mod,p){
  const sp=splitPath(p), cat=classify(mod,p);
+ if(cat==="Astral Encounter"){
+  sp.group="Starfall Essence";
+  if(p.startsWith("Astral.Locations.")){
+   const zone=p.split(".")[2];
+   sp.group="Allowed waters";
+   sp.name=ISLAND_NAMES[zone]||human(zone);
+  }
+ }
  if(mod==="RodEffectsConfig" && /^(Abilities|Rods)\./.test(p))sp.group=human(p.split(".")[1]);
  if(mod==="FishingConfig" && sp.group==="General")sp.group=cat;
  if(mod==="FishConfig" && p.startsWith("Species."))sp.group=human(p.split(".")[1]);
