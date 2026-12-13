@@ -56,7 +56,7 @@ function loadIndexHelpers() {
   const idx = mainScript.indexOf("function renderNav()");
   assert.ok(idx > 0, "Expected function renderNav() in docs/index.html");
   const headScript = mainScript.slice(0, idx);
-  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath };`, ctx);
+  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor };`, ctx);
   return ctx.__exports;
 }
 
@@ -136,4 +136,30 @@ test("describe handles every key in defaults.json without errors", () => {
     }
   }
   assert.ok(count > 2000, `Expected >2000 values, got ${count}`);
+});
+
+test("website includes detailed explanations, group tips, and backend guide", () => {
+  const ui = loadIndexHelpers();
+  const { reference } = loadReference();
+
+  const catchLimit = reference("SkiffConfig", "Routes.isle_reef0.CatchLimit");
+  assert.equal(catchLimit.unit, "count");
+  assert.match(catchLimit.text, /MarinaConfig|Capacity/i);
+
+  const fogRadius = reference("IslandFogConfig", "Rings[BloxIsland].Radius");
+  assert.equal(fogRadius.unit, "studs");
+  assert.match(fogRadius.text, /render/i);
+
+  const fogX = reference("IslandFogConfig", "Rings[BloxIsland].X");
+  assert.equal(fogX.unit, "studs");
+  assert.match(fogX.text, /fog|render/i);
+
+  assert.ok(ui.infoFor(ui.GROUP_INFO, "IslandFogConfig", "FogBand"));
+  assert.ok(ui.infoFor(ui.GROUP_INFO, "IslandFogConfig", "Rings[BloxIsland].Radius"));
+  assert.ok(ui.infoFor(ui.GROUP_INFO, "MarinaConfig", "Boats.reef_racer.Price"));
+  assert.ok(ui.infoFor(ui.GROUP_INFO, "MarinaConfig", "PerLevel.EngineSpeed"));
+  assert.ok(ui.infoFor(ui.GROUP_INFO, "SkiffConfig", "Routes.isle_reef0.CatchLimit"));
+
+  assert.match(htmlSource, /id="guideBtn"/);
+  assert.match(htmlSource, /id="guideDlg"/);
 });

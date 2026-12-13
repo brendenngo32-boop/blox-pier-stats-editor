@@ -127,12 +127,12 @@ RingRadius Size of the visible quest destination ring.
 VisitRadius How close the player must get to register a visit.
 MeetRadius Range within which the player can meet this local.
 NameRadius Distance at which a local's name becomes visible.
-FogBand Studs of fog outside each island circle; the island stays rendered until you leave this band.
-Clearance Studs between an outer island's farthest edge (including its pier) and its render circle.
-FogHeight Height of the island fog banks above sea level.
-BankSpacing Spacing between fog bank emitters around each island ring.
-ActiveDistance Maximum distance at which island fog banks emit particles.
-ExitRadius Outer edge of this island's fog band; the island stays rendered until you pass this distance.
+FogBand Studs of fog outside each island circle; the island stays rendered until you leave this band. Updates live in-game and clamps ExitRadius so neighbor rings never overlap.
+Clearance Studs between an outer island's farthest edge (including its pier) and its render circle. Updates outer island Radius live unless that island's Radius is overridden directly.
+FogHeight Height of the island fog banks above sea level. Updates live in-game.
+BankSpacing Spacing between fog bank emitters around each island ring (lower = denser ring, more parts). Updates live in-game.
+ActiveDistance Maximum distance at which island fog banks emit particles. Updates live in-game.
+ExitRadius Outer edge of this island's fog band; the island stays rendered until you pass this distance. Updates live in-game.
 X|Y|Z World position of this map marker along the named axis. Y is height.
 MinX|MaxX|MinZ|MaxZ Coordinate of this map edge. Changing it affects how positions line up with the map.
 `);
@@ -308,8 +308,8 @@ MaxBulkOpen Most packs that can be opened in one batch.
 CoolerSlots Number of fish storage spaces on this cart.
 RodSlots Number of saved rod setups this cart can carry.
 MaxPassengers Number of passengers allowed in addition to the captain.
-CatchLimit Fish each angler may land per trip on this route.
-Capacity Base fish capacity per angler per trip on this skiff before Storage upgrades.
+CatchLimit Legacy per-route fish limit; Marina.limit currently uses the equipped skiff's Capacity in Skiff fleet & upgrades (MarinaConfig) instead.
+Capacity Base fish capacity per angler per trip on this skiff before Storage upgrades (round(Capacity * (1 + Storage * StorageCapacity))).
 FishPerRoute Target number of swimming fish per active route.
 MAX_FISH_PER_ZONE Upper population of visible swimming fish per zone.
 SCHOOL_MIN_SIZE|SCHOOL_MAX_SIZE Boundary for how many fish can spawn together as a school.
@@ -377,7 +377,8 @@ ShowWorldLabel Displays this point's label on the world map.
 `);
 function lookup(mod,p,tip) {
  const k=p.split(".").pop(), match=(unit,text)=>({unit,text});
- if(tip) return match(({TargetSpeedDeg:"°/s",TargetArcWidthDeg:"°",AccelerationDeg:"°/s²",MinTurnInterval:"seconds",MaxTurnInterval:"seconds"})[k]||"setting",tip);
+ if(tip) return match(({TargetSpeedDeg:"°/s",TargetArcWidthDeg:"°",AccelerationDeg:"°/s²",MinTurnInterval:"seconds",MaxTurnInterval:"seconds"})[k]||(fields[k]&&fields[k].unit)||"setting",tip);
+ if(mod==="IslandFogConfig"&&(k==="X"||k==="Z"))return match("studs","World "+k+" coordinate of this island's fog and render circle center. Updates live in-game.");
  if(mod==="CharacterConfig")return match("coins","Purchase price for this wardrobe item. Zero makes it free.");
  if(p.includes(".Views."))return match("switch","Show this location on the "+k+" map.");
  if(p.includes("SeasonMultipliers"))return match("×","Scales this species' selection weight in "+k+". Zero removes it for that season.");
@@ -396,7 +397,7 @@ function lookup(mod,p,tip) {
  if(p.startsWith("CastMeterZones")&&k==="Power")return match("fraction","Fraction of the rod's available distance reached with this cast grade.");
  if(p.includes("chronotide.ReelMultiplier"))return fields.ReelMultiplierFracture;
  if(p.includes("midas.ValueMultiplier"))return match("×","Sale value multiplier permanently applied to eligible catches when landed.");
- if(k==="Radius")return match("studs",mod==="IslandFogConfig"?"Distance from the island ring center where the island starts rendering.":mod==="SkiffConfig"?"Distance from the buoy center counted as the route's fishing area.":"Distance from the quest destination that counts toward this objective.");
+ if(k==="Radius")return match("studs",mod==="IslandFogConfig"?"Distance from this island's (X, Z) center where the island starts rendering as you approach. Updates live in-game and overrides Clearance for this island.":mod==="SkiffConfig"?"Distance from the buoy center counted as the route's fishing area.":"Distance from the quest destination that counts toward this objective.");
  if(mod==="IslandFogConfig"&&k==="EmitterRate")return match("particles/s","Particles emitted per second by each active fog bank.");
  if(mod==="MarinaConfig"&&p.startsWith("UpgradePrices"))return match("coins","Coin cost for this skiff upgrade tier.");
  if(k==="Weight"&&mod==="TradingCards")return match("weight","Relative odds of this rarity in normal card slots. The last slot uses Hit Weight.");

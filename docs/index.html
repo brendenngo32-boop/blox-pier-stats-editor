@@ -189,6 +189,7 @@
   <span class="who" id="who" hidden></span>
   <button class="ghost" id="signOutBtn" hidden>Sign out</button>
   <button class="ghost" id="historyBtn">History</button>
+  <button class="ghost" id="guideBtn">Guide</button>
   <button class="ghost values-only" id="settingsBtn">Settings</button>
   <button class="primary values-only" id="draftBtn" title="Saves your changes to Roblox as a draft. Studio playtests use drafts; players do not see them yet.">Send to Studio (draft)</button>
   <button class="ghost values-only" id="refreshBtn" title="Tells every running game server to load the published values now, instead of within about 5 minutes.">Update live servers now</button>
@@ -263,6 +264,51 @@
     <div class="err" id="signinErr"></div>
   </div>
 </div>
+
+<dialog id="guideDlg">
+  <form method="dialog">
+    <div class="body">
+      <h2>Blox Pier Stats Editor Guide</h2>
+      <p>How editable game values and the backend website work together.</p>
+      <div class="hist">
+        <div class="entry">
+          <div class="meta"><b>1. Island render &amp; fog (<code>IslandFogConfig</code>)</b></div>
+          <ul>
+            <li><b>Clearance</b> (default <code>70</code> studs): padding outside outer archipelago islands used to compute their render <b>Radius</b> (unless overridden per island).</li>
+            <li><b>FogBand</b> (default <code>70</code> studs): fog ring width outside each circle; <b>ExitRadius</b> stays clamped so neighboring islands never overlap.</li>
+            <li><b>ActiveDistance</b> (<code>560</code>), <b>EmitterRate</b> (<code>4</code>/s), <b>BankSpacing</b> (<code>70</code>), <b>FogHeight</b> (<code>6</code>): control when fog banks emit, particle density, spacing, and height.</li>
+            <li><b>Per-island Rings</b> (<code>Radius</code>, <code>ExitRadius</code>, <code>X</code>, <code>Z</code>): control where each island renders in/out. All changes update running clients live. <i>(Engine <code>Workspace.StreamingMinRadius</code> / <code>StreamingTargetRadius</code> stay in Studio.)</i></li>
+          </ul>
+        </div>
+        <div class="entry">
+          <div class="meta"><b>2. Skiff fleet &amp; upgrades (<code>MarinaConfig</code>)</b></div>
+          <ul>
+            <li><b>BaseSpeed</b> (<code>28</code>), <b>LegacyRentalSpeed</b> (<code>40</code>), <b>RentalFare</b> (<code>250</code>): base cruising speed and rental Tide Runner launch fee.</li>
+            <li><b>UpgradePrices[1..5]</b> &amp; <b>PerLevel</b>: upgrade tier costs (<code>600..9600</code>) and per-level bonuses for Engine, Fish Finder, Stabilizer, Bait Station, Reinforced Reel, and Storage.</li>
+            <li><b>Boats</b> (7 hulls): per-skiff <code>UnlockLevel</code>, <code>Price</code>, <code>Capacity</code>, <code>SpeedMultiplier</code>, <code>BonusLuck</code>/<code>Wait</code>/<code>Power</code>/<code>Mutation</code>/<code>Recovery</code>, and <code>WakeSpread</code>.</li>
+            <li>Speed = <code>BaseSpeed × (1 + Engine × EngineSpeed) × SpeedMultiplier</code>; Capacity = <code>round(Capacity × (1 + Storage × StorageCapacity))</code>.</li>
+          </ul>
+        </div>
+        <div class="entry">
+          <div class="meta"><b>3. Per-island values (<code>SkiffConfig</code> &amp; <code>FishConfig</code>)</b></div>
+          <ul>
+            <li><b>Tide Runner skiff → Islands</b>: <code>Zone.RequiredFishingLevel</code>, <code>Zone.UnlockedByDefault</code>, <code>Landing.BerthRadius</code>, <code>Landing.WaitSeconds</code>, <code>Radius</code>. <i>Note: trip catch limit reads <code>MarinaConfig.Boats.&lt;id&gt;.Capacity</code> rather than <code>Routes.&lt;id&gt;.CatchLimit</code>.</i></li>
+            <li><b>Fish species &amp; spawns</b>: per-island <code>LevelBands</code> (min/max fish level) and <code>SectionSpawnWeights</code> (species odds).</li>
+          </ul>
+        </div>
+        <div class="entry">
+          <div class="meta"><b>4. Backend architecture (Cloudflare Worker + Roblox)</b></div>
+          <ul>
+            <li><b>GitHub Pages</b> serves this editor (<code>docs/index.html</code> + <code>docs/reference.js</code>) and calls the Cloudflare Worker.</li>
+            <li><b>Cloudflare Worker</b> checks Firebase Google sign-in + <code>ALLOWED_EMAILS</code>, stores draft edits, ingested defaults, and audit history in D1 (<code>kv</code> &amp; <code>log</code> tables), and talks to Roblox Open Cloud (<code>BloxPierOverrides</code> &amp; <code>BloxPierLiveConfig</code>) using secrets <code>ROBLOX_API_KEY</code> and <code>INGEST_SECRET</code>.</li>
+            <li><b>Studio &amp; live sync</b>: <i>Send to Studio</i> writes the Open Cloud draft (Studio playtests poll it every few seconds); <i>Publish to game</i> pushes live within ~5 min (or immediately via <i>Update live servers now</i>). Published servers also report new Config values back to D1 via <code>LiveConfigReporter</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="actions"><button value="close">Close</button></div>
+  </form>
+</dialog>
 
 <dialog id="historyDlg">
   <form method="dialog">
@@ -354,6 +400,11 @@ const INFO = [
 ];
 const GROUP_INFO = [
   { re: /^FishingConfig DifficultyTiers\[/, text: "Difficulty tiers set how the reeling minigame behaves. " + TIER_USE },
+  { re: /^IslandFogConfig (?:Clearance|FogBand|ActiveDistance|EmitterRate|BankSpacing|FogHeight)$/, text: "Controls client island fog rings and rendering distances. Changes update already-running players live without rejoining." },
+  { re: /^IslandFogConfig Rings\[/, text: "Controls where this island renders in (Radius) and hides out (ExitRadius). Explicit Radius/ExitRadius overrides take priority over Clearance and FogBand, clamped so neighbors never overlap." },
+  { re: /^MarinaConfig Boats\./, text: "Per-skiff stats and shop requirements. Speed = BaseSpeed × (1 + Engine × EngineSpeed) × SpeedMultiplier. Capacity = round(Capacity × (1 + Storage × StorageCapacity))." },
+  { re: /^MarinaConfig (?:PerLevel|UpgradePrices)/, text: "Applies to all skiff upgrades in the Marina dealership (levels 1 to 5)." },
+  { re: /^SkiffConfig Routes\.isle_/, text: "Per-island route & dock settings. Fish spawns and level ranges live in Fish species & spawns; trip catch limit uses MarinaConfig Boats Capacity." },
 ];
 const infoFor = (list, mod, p) => (list.find((i) => i.re.test(mod + " " + p)) || {}).text;
 function infoIcon(text) {
@@ -494,6 +545,7 @@ async function showHistory() {
   } catch (e) { $("histList").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 $("historyBtn").onclick = showHistory;
+$("guideBtn").onclick = () => $("guideDlg").showModal();
 let flashTimer;
 function flash(text, err) {
   const m = $("msg"); m.textContent = text; m.className = "msg" + (err ? " err" : "");
