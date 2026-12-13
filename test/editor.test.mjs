@@ -179,17 +179,32 @@ test("defaults.json syncs open main pier, bumped levels, LevelScaling, and Rebir
   assert.equal(defaults.FishConfig["LevelBands.outer_pier[2]"], 15);
   assert.equal(defaults.FishConfig["LevelBands.deep_water[1]"], 16);
   assert.equal(defaults.FishConfig["LevelBands.deep_water[2]"], 20);
+  assert.equal(defaults.FishConfig["LevelBands.isle_reef0[1]"], 8);
+  assert.equal(defaults.FishConfig["LevelBands.isle_reef0[2]"], 10);
+  assert.equal(defaults.FishConfig["LevelBands.isle_lantern1[2]"], 20);
+  assert.equal(defaults.FishConfig["LevelBands.isle_wreck2[2]"], 30);
+  assert.equal(defaults.FishConfig["LevelBands.isle_reef3[2]"], 40);
+  assert.equal(defaults.FishConfig["LevelBands.isle_wreck4[2]"], 50);
+  assert.equal(defaults.FishConfig["LevelBands.isle_lantern5[1]"], 57);
+  assert.equal(defaults.FishConfig["LevelBands.isle_lantern5[2]"], 60);
+
+  assert.equal(defaults.FishingConfig.FISHING_BASE_XP, 100);
+  assert.equal(defaults.FishingConfig.FISHING_XP_GROWTH, 1.095);
+  assert.equal(defaults.FishingConfig.STRENGTH_BASE_XP, 120);
+  assert.equal(defaults.FishingConfig.STRENGTH_XP_GROWTH, 1.09);
 
   assert.equal(defaults.FishingConfig.MAX_REBIRTHS, 6);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[4].Coins"], 45000);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[5].Coins"], 100000);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[6].Coins"], 220000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[1].RequiredFishingLevel"], 10);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[4].Coins"], 75000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[5].Coins"], 200000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[6].Coins"], 500000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[6].RequiredFishingLevel"], 60);
 
   assert.equal(defaults.FishingConfig["LevelScaling.Enabled"], true);
-  assert.equal(defaults.FishingConfig["LevelScaling.MaxFishLevel"], 30);
+  assert.equal(defaults.FishingConfig["LevelScaling.MaxFishLevel"], 65);
   assert.equal(defaults.FishingConfig["LevelScaling.UnderLevelSpeedPerLevel"], 0.045);
-  assert.equal(defaults.FishingConfig["LevelScaling.RewardCoinsPerLevel"], 0.06);
-  assert.equal(defaults.FishingConfig["LevelScaling.RewardXPPerLevel"], 0.08);
+  assert.equal(defaults.FishingConfig["LevelScaling.RewardCoinsPerLevel"], 0.1);
+  assert.equal(defaults.FishingConfig["LevelScaling.RewardXPPerLevel"], 0.14);
 
   const expectedRebirths = [
     ["isle_reef0", 1],
