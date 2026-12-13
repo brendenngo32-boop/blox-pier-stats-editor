@@ -492,7 +492,8 @@ const spawnRoster = {
     "yellowfin_tuna",
     "almaco_jack",
     "blackfin_tuna",
-    "sailfish"
+    "sailfish",
+    "astral_oarfish"
   ],
   "isle_reef0": [
     "sergeant_major",

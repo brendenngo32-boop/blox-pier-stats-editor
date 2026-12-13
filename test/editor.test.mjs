@@ -280,8 +280,9 @@ test("fish-models.json and Islands drag-and-drop view with 3D previews are wired
   const fishModelsPath = path.join(rootDir, "docs", "fish-models.json");
   assert.ok(fs.existsSync(fishModelsPath), "Missing docs/fish-models.json");
   const fm = JSON.parse(fs.readFileSync(fishModelsPath, "utf8"));
-  assert.equal(Object.keys(fm.models || {}).length, 49);
-  assert.ok(Object.keys(fm.species || {}).length >= 45);
+  assert.equal(Object.keys(fm.models || {}).length, 50);
+  assert.ok(Object.keys(fm.species || {}).length >= 48);
+  assert.ok(fm.models.astral_oarfish && fm.species.astral_oarfish);
   for (const [id, sp] of Object.entries(fm.species)) {
     if (sp.modelId) {
       assert.ok(Array.isArray(fm.models[sp.modelId]) && fm.models[sp.modelId].length > 0, `Missing model parts for ${id} -> ${sp.modelId}`);
