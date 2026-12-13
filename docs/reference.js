@@ -240,6 +240,18 @@ StabilizerControl Extra reel control fraction gained per Rod Stabilizer upgrade 
 BaitWait Bite wait reduction fraction gained per Bait Station upgrade level.
 ReelRecovery Extra line recovery fraction gained per Reinforced Reel upgrade level.
 StorageCapacity Extra catch capacity fraction gained per Storage upgrade level.
+UnderLevelSpeedPerLevel Target spin speed fraction added per fishing level below the fish (up to UnderLevelMaxSpeedBonus).
+UnderLevelMaxSpeedBonus Maximum fractional target speed increase when fighting a higher-level fish.
+UnderLevelWidthShrinkPerLevel Target arc width fraction removed per fishing level below the fish (up to UnderLevelMaxWidthShrink).
+UnderLevelMaxWidthShrink Maximum fractional target width shrinkage when fighting a higher-level fish.
+UnderLevelDurationPerLevel Extra fight duration fraction added per fishing level below the fish (up to UnderLevelMaxDurationBonus).
+UnderLevelMaxDurationBonus Maximum fractional fight duration increase when under-leveled against a higher-level fish.
+UnderLevelPullPerLevel Extra off-target line loss fraction per fishing level below the fish (up to UnderLevelMaxPullBonus).
+UnderLevelMaxPullBonus Maximum fractional off-target line-pull increase against a higher-level fish.
+OverLevelReliefPerLevel Fractional fight relief per fishing level above the fish (up to OverLevelMaxRelief).
+OverLevelMaxRelief Maximum fractional fight relief when over-leveled for the fish.
+RewardCoinsPerLevel Bonus catch coin value fraction added per fish level above level 1.
+RewardXPPerLevel Bonus fishing XP fraction added per fish level above level 1.
 `);
 add("×", `
 ReelMultiplier Scales damage to shared boss health while tracking successfully.
@@ -296,12 +308,13 @@ UnlockLevel Minimum fishing level required to purchase this skiff.
 SecondSlotLevel Fishing level needed to equip a second charm.
 STRENGTH_HALF_LEVEL Strength level at which half of the maximum reel bonus is earned.
 FISHING_TRAINING_XP_MAX_LEVELS Number of fishing levels that can contribute to training XP.
+MaxFishLevel Highest fish level cap used in level-gap fight scaling and catch rewards.
 Level Upgrade stage of this cart.
 `);
 add("count", `
 Count Amount of the quest objective required before the reward is available.
-RequiredRebirths|MinRebirths|Rebirths Minimum completed rebirths required for access.
-MAX_REBIRTHS Highest rebirth the player can reach.
+RequiredRebirths|MinRebirths|Rebirths Minimum completed rebirths required for access (outer islands unlock across Rebirths 1 to 6).
+MAX_REBIRTHS Highest rebirth stage the player can reach (unlocks outer islands 1 to 6).
 CardPackCount Packs granted for a qualifying boss victory.
 CardsPerPack Cards drawn from each pack.
 MaxBulkOpen Most packs that can be opened in one batch.
@@ -378,6 +391,7 @@ ShowWorldLabel Displays this point's label on the world map.
 function lookup(mod,p,tip) {
  const k=p.split(".").pop(), match=(unit,text)=>({unit,text});
  if(tip) return match(({TargetSpeedDeg:"°/s",TargetArcWidthDeg:"°",AccelerationDeg:"°/s²",MinTurnInterval:"seconds",MaxTurnInterval:"seconds"})[k]||(fields[k]&&fields[k].unit)||"setting",tip);
+ if(mod==="FishingConfig"&&p==="LevelScaling.Enabled")return match("switch","Scales fight difficulty from (FishLevel - FishingLevel) and boosts catch coins/XP with FishLevel.");
  if(mod==="IslandFogConfig"&&(k==="X"||k==="Z"))return match("studs","World "+k+" coordinate of this island's fog and render circle center. Updates live in-game.");
  if(mod==="CharacterConfig")return match("coins","Purchase price for this wardrobe item. Zero makes it free.");
  if(p.includes(".Views."))return match("switch","Show this location on the "+k+" map.");

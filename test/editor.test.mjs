@@ -56,7 +56,7 @@ function loadIndexHelpers() {
   const idx = mainScript.indexOf("function renderNav()");
   assert.ok(idx > 0, "Expected function renderNav() in docs/index.html");
   const headScript = mainScript.slice(0, idx);
-  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor };`, ctx);
+  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor, formatListSource };`, ctx);
   return ctx.__exports;
 }
 
@@ -162,4 +162,100 @@ test("website includes detailed explanations, group tips, and backend guide", ()
 
   assert.match(htmlSource, /id="guideBtn"/);
   assert.match(htmlSource, /id="guideDlg"/);
+});
+
+test("defaults.json syncs open main pier, bumped levels, LevelScaling, and Rebirths 1-6 outer islands", () => {
+  assert.equal(defaults.ZonesConfig["Zones[mid_pier].UnlockedByDefault"], true);
+  assert.equal(defaults.ZonesConfig["Zones[outer_pier].UnlockedByDefault"], true);
+  assert.equal(defaults.ZonesConfig["Zones[outer_pier].RequiredFishingLevel"], 10);
+  assert.equal(defaults.ZonesConfig["Zones[deep_water].UnlockedByDefault"], true);
+  assert.equal(defaults.ZonesConfig["Zones[deep_water].RequiredFishingLevel"], 16);
+  assert.equal(defaults.QuestConfig["Quests[past_the_gate].MinRebirths"], undefined);
+
+  assert.equal(defaults.FishConfig["LevelBands.shallow_pier[2]"], 4);
+  assert.equal(defaults.FishConfig["LevelBands.mid_pier[1]"], 5);
+  assert.equal(defaults.FishConfig["LevelBands.mid_pier[2]"], 9);
+  assert.equal(defaults.FishConfig["LevelBands.outer_pier[1]"], 10);
+  assert.equal(defaults.FishConfig["LevelBands.outer_pier[2]"], 15);
+  assert.equal(defaults.FishConfig["LevelBands.deep_water[1]"], 16);
+  assert.equal(defaults.FishConfig["LevelBands.deep_water[2]"], 20);
+
+  assert.equal(defaults.FishingConfig.MAX_REBIRTHS, 6);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[4].Coins"], 45000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[5].Coins"], 100000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[6].Coins"], 220000);
+
+  assert.equal(defaults.FishingConfig["LevelScaling.Enabled"], true);
+  assert.equal(defaults.FishingConfig["LevelScaling.MaxFishLevel"], 30);
+  assert.equal(defaults.FishingConfig["LevelScaling.UnderLevelSpeedPerLevel"], 0.045);
+  assert.equal(defaults.FishingConfig["LevelScaling.RewardCoinsPerLevel"], 0.06);
+  assert.equal(defaults.FishingConfig["LevelScaling.RewardXPPerLevel"], 0.08);
+
+  const expectedRebirths = [
+    ["isle_reef0", 1],
+    ["isle_lantern1", 2],
+    ["isle_wreck2", 3],
+    ["isle_reef3", 4],
+    ["isle_wreck4", 5],
+    ["isle_lantern5", 6],
+    ["skiff_canopy", 0],
+  ];
+  for (const [routeId, req] of expectedRebirths) {
+    assert.equal(
+      defaults.SkiffConfig[`Routes.${routeId}.Zone.RequiredRebirths`],
+      req,
+      `Expected Routes.${routeId}.Zone.RequiredRebirths = ${req}`
+    );
+  }
+});
+
+test("reference.js and docs/index.html cover LevelScaling and island Rebirths", () => {
+  const ui = loadIndexHelpers();
+  const { reference } = loadReference();
+
+  const lsEnabled = reference("FishingConfig", "LevelScaling.Enabled");
+  assert.equal(lsEnabled.unit, "switch");
+  assert.match(lsEnabled.text, /FishLevel|level/i);
+  assert.doesNotMatch(lsEnabled.text, /quest guidance/i);
+
+  assert.equal(reference("FishingConfig", "LevelScaling.MaxFishLevel")?.unit, "level");
+  for (const key of [
+    "UnderLevelSpeedPerLevel",
+    "UnderLevelMaxSpeedBonus",
+    "UnderLevelWidthShrinkPerLevel",
+    "UnderLevelMaxWidthShrink",
+    "UnderLevelDurationPerLevel",
+    "UnderLevelMaxDurationBonus",
+    "UnderLevelPullPerLevel",
+    "UnderLevelMaxPullBonus",
+    "OverLevelReliefPerLevel",
+    "OverLevelMaxRelief",
+    "RewardCoinsPerLevel",
+    "RewardXPPerLevel",
+  ]) {
+    const info = reference("FishingConfig", `LevelScaling.${key}`);
+    assert.equal(info?.unit, "fraction", `Expected fraction unit for LevelScaling.${key}`);
+    assert.ok(info.text && info.text.length > 15, `Missing description for LevelScaling.${key}`);
+  }
+
+  assert.equal(reference("SkiffConfig", "Routes.isle_reef0.Zone.RequiredRebirths")?.unit, "count");
+  assert.equal(ui.classify("FishingConfig", "LevelScaling.UnderLevelSpeedPerLevel"), "Leveling & rebirth");
+  assert.ok(ui.infoFor(ui.GROUP_INFO, "FishingConfig", "LevelScaling.UnderLevelSpeedPerLevel"));
+});
+
+test("website includes Pull from Roblox button, handlers, and Studio source formatting", () => {
+  const ui = loadIndexHelpers();
+  assert.equal(typeof ui.formatListSource, "function");
+  assert.equal(ui.formatListSource({ source: "snapshot" }), "Value list from the Studio snapshot");
+  assert.match(ui.formatListSource({ source: "game", placeVersion: 42, updated: "2026-12-12T12:00:00Z" }), /live game \(place v42/i);
+  assert.match(ui.formatListSource({ source: "studio", placeVersion: 0, updated: "2026-12-12T12:00:00Z" }), /Studio playtest/i);
+
+  assert.match(htmlSource, /id="pullBtn"/);
+  assert.match(htmlSource, /Pull from Roblox/);
+  assert.match(htmlSource, /\/api\/roblox\/pull/);
+  assert.match(htmlSource, /\/api\/roblox\/import-published/);
+
+  const serverSource = fs.readFileSync(path.join(rootDir, "server.js"), "utf8");
+  assert.match(serverSource, /\/api\/roblox\/pull/);
+  assert.match(serverSource, /\/api\/roblox\/import-published/);
 });

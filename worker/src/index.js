@@ -123,6 +123,17 @@ async function getDefaults(env) {
   if (stored && stored.values) return stored;
   return { values: bundledDefaults, source: "snapshot", placeVersion: null, updated: null };
 }
+function summarizeDefaultsInfo(defaultsInfo, syncRequest) {
+  return {
+    source: defaultsInfo.source,
+    placeVersion: defaultsInfo.placeVersion,
+    updated: defaultsInfo.updated,
+    syncAt: syncRequest ? syncRequest.at : null,
+    syncFulfilledAt: syncRequest ? syncRequest.fulfilledAt : null,
+    syncSource: syncRequest ? syncRequest.fulfilledSource : null,
+    syncPlaceVersion: syncRequest ? syncRequest.fulfilledPlaceVersion : null,
+  };
+}
 async function logChange(env, user, action, details) {
   const time = new Date().toISOString();
   await env.DB.prepare("INSERT INTO log (time, user, action, data) VALUES (?, ?, ?, ?)").bind(time, user, action, JSON.stringify(details || {})).run();
@@ -239,18 +250,21 @@ async function gameConfig(env, mode) {
 }
 function sortDeep(o) { return o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o).sort().reduce((r, k) => ((r[k] = sortDeep(o[k])), r), {}) : o; }
 
-// Tells every running Blox Pier server to fetch the published values now (MessagingService topic).
+// Tells every running Blox Pier server to handle a live config message (MessagingService topic).
 const REFRESH_TOPIC = "BloxPierLiveConfig";
-async function notifyLiveServers(env) {
+async function publishConfigMessage(env, payload) {
   const res = await fetch(`https://apis.roblox.com/cloud/v2/universes/${env.UNIVERSE_ID}:publishMessage`, {
     method: "POST",
     headers: { "x-api-key": env.ROBLOX_API_KEY || "", "Content-Type": "application/json" },
-    body: JSON.stringify({ topic: REFRESH_TOPIC, message: JSON.stringify({ refresh: true, at: Date.now() }) }),
+    body: JSON.stringify({ topic: REFRESH_TOPIC, message: JSON.stringify(payload) }),
   });
   if (res.ok) return;
   const text = await res.text();
   if (res.status === 401 || res.status === 403) throw new HttpError(502, "Roblox refused the API key for messaging (" + res.status + "). The key needs universe-messaging-service: publish for Blox Pier. " + text.slice(0, 200));
   throw new HttpError(502, "Roblox answered " + res.status + " to the update message: " + text.slice(0, 200));
+}
+async function notifyLiveServers(env) {
+  await publishConfigMessage(env, { refresh: true, at: Date.now() });
 }
 
 async function saveDraft(env, overrides) {
@@ -281,7 +295,7 @@ async function handle(request, env) {
     return { enabled: true, hosted: true, firebase: firebaseConfig(env) };
   }
 
-  // Game servers report the values in code (before website overrides). Only the newest place version is kept.
+  // Game servers report the values in code (before website overrides). Only the newest place version is kept unless answering an active Pull request.
   if (request.method === "POST" && path === "/api/ingest-defaults") {
     if (!env.INGEST_SECRET || request.headers.get("X-Ingest-Secret") !== env.INGEST_SECRET) throw new HttpError(403, "Bad ingest secret");
     const b = await body();
@@ -290,10 +304,22 @@ async function handle(request, env) {
     if (text.length > 900000) throw new HttpError(413, "Value list too large");
     const placeVersion = Number(b.placeVersion) || 0;
     const current = await kvGet(env, "defaults", null);
-    if (current && current.placeVersion && placeVersion < current.placeVersion) return { ok: true, kept: "newer place version already stored" };
+    const syncRequest = await kvGet(env, "syncRequest", null);
+    const now = Date.now();
+    const matchesSync = Boolean(syncRequest && !syncRequest.fulfilledAt && now <= Number(syncRequest.expiresAt || 0) && b.syncRequestAt && Number(b.syncRequestAt) === Number(syncRequest.at));
+    if (!matchesSync && current && current.placeVersion && placeVersion < current.placeVersion) return { ok: true, kept: "newer place version already stored" };
     const hash = await sha256(text);
-    if (current && current.hash === hash) return { ok: true, kept: "unchanged" };
-    await kvSet(env, "defaults", { values: b.values, source: "game", placeVersion, hash, updated: new Date().toISOString() });
+    const unchanged = Boolean(current && current.hash === hash);
+    if (unchanged && !matchesSync) return { ok: true, kept: "unchanged" };
+    const source = b.source === "studio" ? "studio" : "game";
+    await kvSet(env, "defaults", { values: b.values, source, placeVersion, hash, updated: new Date().toISOString() });
+    if (matchesSync) {
+      syncRequest.fulfilledAt = new Date().toISOString();
+      syncRequest.fulfilledSource = source;
+      syncRequest.fulfilledPlaceVersion = placeVersion;
+      syncRequest.unchanged = unchanged;
+      await kvSet(env, "syncRequest", syncRequest);
+    }
     const before = current ? current.values : bundledDefaults;
     let added = 0, removed = 0;
     for (const m of new Set([...Object.keys(before), ...Object.keys(b.values)])) {
@@ -301,14 +327,24 @@ async function handle(request, env) {
       for (const k in c) if (!(k in a)) added++;
       for (const k in a) if (!(k in c)) removed++;
     }
-    await logChange(env, "game server", "values", { note: `Value list updated from place version ${placeVersion}: ${added} new, ${removed} removed` });
-    return { ok: true, stored: true, added, removed };
+    const note = source === "studio"
+      ? `Value list updated from Studio playtest (place v${placeVersion}): ${added} new, ${removed} removed${unchanged ? " (already up to date)" : ""}`
+      : matchesSync
+        ? `Value list synced from live server (place v${placeVersion}): ${added} new, ${removed} removed${unchanged ? " (already up to date)" : ""}`
+        : `Value list updated from place version ${placeVersion}: ${added} new, ${removed} removed`;
+    await logChange(env, source === "studio" ? "Studio playtest" : "game server", "values", { note });
+    return { ok: true, stored: true, source, placeVersion, added, removed, unchanged, syncFulfilled: matchesSync };
   }
 
   // Game servers fetch the values to apply (Studio playtests poll this; live servers on an "Update now" message).
   if (request.method === "GET" && path === "/api/game-config") {
     if (!env.INGEST_SECRET || request.headers.get("X-Ingest-Secret") !== env.INGEST_SECRET) throw new HttpError(403, "Bad ingest secret");
-    return await gameConfig(env, url.searchParams.get("mode") === "studio" ? "studio" : "live");
+    const cfg = await gameConfig(env, url.searchParams.get("mode") === "studio" ? "studio" : "live");
+    const syncRequest = await kvGet(env, "syncRequest", null);
+    if (syncRequest && !syncRequest.fulfilledAt && Date.now() <= Number(syncRequest.expiresAt || 0)) {
+      return Object.assign({}, cfg, { syncRequestAt: syncRequest.at });
+    }
+    return cfg;
   }
 
   if (!path.startsWith("/api/")) throw new HttpError(404, "Not found");
@@ -317,9 +353,10 @@ async function handle(request, env) {
   const defaults = defaultsInfo.values;
 
   if (request.method === "GET" && path === "/api/state") {
+    const syncRequest = await kvGet(env, "syncRequest", null);
     return {
       defaults,
-      defaultsInfo: { source: defaultsInfo.source, placeVersion: defaultsInfo.placeVersion, updated: defaultsInfo.updated },
+      defaultsInfo: summarizeDefaultsInfo(defaultsInfo, syncRequest),
       overrides: cleanOverrides(defaults, await kvGet(env, "overrides", {})),
       hasKey: !!env.ROBLOX_API_KEY,
       hosted: true,
@@ -368,6 +405,50 @@ async function handle(request, env) {
     await notifyLiveServers(env);
     await logChange(env, user.email, "refresh", { note: "Told live servers to load config v" + (live.version || "?") + " now", configVersion: live.version });
     return { ok: true, configVersion: live.version };
+  }
+  if (request.method === "POST" && path === "/api/roblox/pull") {
+    if (!env.ROBLOX_API_KEY) throw new HttpError(400, "ROBLOX_API_KEY is not set on the Worker.");
+    const at = Date.now();
+    const syncRequest = {
+      at,
+      expiresAt: at + 5 * 60 * 1000,
+      by: user.email,
+      fulfilledAt: null,
+      fulfilledSource: null,
+      fulfilledPlaceVersion: null,
+      unchanged: null,
+    };
+    await kvSet(env, "syncRequest", syncRequest);
+    let messaging = { ok: true };
+    try {
+      await publishConfigMessage(env, { action: "report-defaults", refreshDefaults: true, refresh: false, syncRequestAt: at, at });
+    } catch (e) {
+      messaging = { ok: false, error: e.message || String(e) };
+    }
+    const robloxInfo = await robloxStatus(env);
+    if (!robloxInfo.connected) throw new HttpError(502, robloxInfo.reason || "Could not read Roblox configs");
+    return {
+      ok: true,
+      syncRequestAt: at,
+      messaging,
+      roblox: robloxInfo,
+      defaultsInfo: summarizeDefaultsInfo(defaultsInfo, syncRequest),
+      overrides: cleanOverrides(defaults, await kvGet(env, "overrides", {})),
+    };
+  }
+  if (request.method === "POST" && path === "/api/roblox/import-published") {
+    if (!env.ROBLOX_API_KEY) throw new HttpError(400, "ROBLOX_API_KEY is not set on the Worker.");
+    const live = await publishedOverrides(env);
+    const before = cleanOverrides(defaults, await kvGet(env, "overrides", {}));
+    const imported = cleanOverrides(defaults, live.overrides);
+    const changes = diff(defaults, before, imported);
+    await kvSet(env, "overrides", imported);
+    await logChange(env, user.email, "pull", {
+      changes,
+      configVersion: live.version,
+      note: "Pulled live overrides from Roblox config v" + (live.version || "?"),
+    });
+    return { ok: true, overrides: imported, configVersion: live.version, changes };
   }
   if (request.method === "POST" && path === "/api/settings") {
     throw new HttpError(400, "On the hosted editor the Roblox key is a Cloudflare Worker secret. Change it with: npx wrangler secret put ROBLOX_API_KEY");

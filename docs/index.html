@@ -83,6 +83,7 @@
   .hist .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; padding: 2px 8px; border-radius: 999px; background: var(--teal-soft); color: var(--teal); }
   .hist .tag.publish { background: var(--wood); color: #fff; }
   .hist .tag.draft { background: #e3ebf5; color: var(--navy-2); }
+  .hist .tag.pull { background: var(--teal-soft); color: #075654; }
   .hist .tag.settings { background: #eee; color: #555; }
   .hist .when { color: var(--muted); font-size: 12px; }
   .hist ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
@@ -191,6 +192,7 @@
   <button class="ghost" id="historyBtn">History</button>
   <button class="ghost" id="guideBtn">Guide</button>
   <button class="ghost values-only" id="settingsBtn">Settings</button>
+  <button class="ghost values-only" id="pullBtn" title="Pulls latest code defaults from a running live server or Studio playtest, and checks live Roblox Experience Config overrides.">Pull from Roblox</button>
   <button class="primary values-only" id="draftBtn" title="Saves your changes to Roblox as a draft. Studio playtests use drafts; players do not see them yet.">Send to Studio (draft)</button>
   <button class="ghost values-only" id="refreshBtn" title="Tells every running game server to load the published values now, instead of within about 5 minutes.">Update live servers now</button>
   <button class="live values-only" id="publishBtn" title="Makes your changes live in the real game within a few minutes.">Publish to game</button>
@@ -290,10 +292,11 @@
           </ul>
         </div>
         <div class="entry">
-          <div class="meta"><b>3. Per-island values (<code>SkiffConfig</code> &amp; <code>FishConfig</code>)</b></div>
+          <div class="meta"><b>3. Islands, Rebirths &amp; level scaling (<code>SkiffConfig</code>, <code>FishConfig</code> &amp; <code>FishingConfig</code>)</b></div>
           <ul>
-            <li><b>Tide Runner skiff → Islands</b>: <code>Zone.RequiredFishingLevel</code>, <code>Zone.UnlockedByDefault</code>, <code>Landing.BerthRadius</code>, <code>Landing.WaitSeconds</code>, <code>Radius</code>. <i>Note: trip catch limit reads <code>MarinaConfig.Boats.&lt;id&gt;.Capacity</code> rather than <code>Routes.&lt;id&gt;.CatchLimit</code>.</i></li>
-            <li><b>Fish species &amp; spawns</b>: per-island <code>LevelBands</code> (min/max fish level) and <code>SectionSpawnWeights</code> (species odds).</li>
+            <li><b>Main pier &amp; outer islands</b>: Main pier sections (<code>shallow_pier</code>–<code>deep_water</code>) are open from Lv 1 with bumped fish levels (up to Lv 20); Rebirths 1–6 unlock the 6 outer islands (<code>Zone.RequiredRebirths</code> on <code>isle_reef0</code>–<code>isle_lantern5</code>), while Rainforest Island stays open at Rebirth 0.</li>
+            <li><b>Skiff route settings</b>: <code>Zone.RequiredRebirths</code>, <code>Zone.RequiredFishingLevel</code>, <code>Zone.UnlockedByDefault</code>, <code>Landing.BerthRadius</code>, <code>Landing.WaitSeconds</code>, <code>Radius</code>. <i>Note: trip catch limit reads <code>MarinaConfig.Boats.&lt;id&gt;.Capacity</code> rather than <code>Routes.&lt;id&gt;.CatchLimit</code>.</i></li>
+            <li><b>Fish levels &amp; scaling</b>: per-zone/island <code>LevelBands</code> (min/max fish level), <code>SectionSpawnWeights</code> (species odds), and <code>FishingConfig.LevelScaling</code> (fight speed, target width, fight length, line pull, over-level relief, and coin/XP scaling by <code>FishLevel</code>).</li>
           </ul>
         </div>
         <div class="entry">
@@ -301,7 +304,7 @@
           <ul>
             <li><b>GitHub Pages</b> serves this editor (<code>docs/index.html</code> + <code>docs/reference.js</code>) and calls the Cloudflare Worker.</li>
             <li><b>Cloudflare Worker</b> checks Firebase Google sign-in + <code>ALLOWED_EMAILS</code>, stores draft edits, ingested defaults, and audit history in D1 (<code>kv</code> &amp; <code>log</code> tables), and talks to Roblox Open Cloud (<code>BloxPierOverrides</code> &amp; <code>BloxPierLiveConfig</code>) using secrets <code>ROBLOX_API_KEY</code> and <code>INGEST_SECRET</code>.</li>
-            <li><b>Studio &amp; live sync</b>: <i>Send to Studio</i> writes the Open Cloud draft (Studio playtests poll it every few seconds); <i>Publish to game</i> pushes live within ~5 min (or immediately via <i>Update live servers now</i>). Published servers also report new Config values back to D1 via <code>LiveConfigReporter</code>.</li>
+            <li><b>Studio &amp; live sync</b>: <i>Pull from Roblox</i> pings running servers (and Studio playtests) to sync new code defaults and lets you pull published Roblox overrides; <i>Send to Studio</i> writes the Open Cloud draft (Studio playtests poll it every few seconds); <i>Publish to game</i> pushes live within ~5 min (or immediately via <i>Update live servers now</i>).</li>
           </ul>
         </div>
       </div>
@@ -400,11 +403,13 @@ const INFO = [
 ];
 const GROUP_INFO = [
   { re: /^FishingConfig DifficultyTiers\[/, text: "Difficulty tiers set how the reeling minigame behaves. " + TIER_USE },
+  { re: /^FishingConfig LevelScaling\./, text: "Scales fight difficulty by the level gap (FishLevel - FishingLevel) so under-leveled players fight faster, tighter, heavier fish while remaining catchable, and scales catch coin/XP rewards with FishLevel." },
+  { re: /^FishingConfig (?:MAX_REBIRTHS|RebirthRequirements)/, text: "Rebirths 1 to 6 unlock the six outer islands sequentially (Coral Cay through Celestial Isle); main pier sections stay open from Lv 1." },
   { re: /^IslandFogConfig (?:Clearance|FogBand|ActiveDistance|EmitterRate|BankSpacing|FogHeight)$/, text: "Controls client island fog rings and rendering distances. Changes update already-running players live without rejoining." },
   { re: /^IslandFogConfig Rings\[/, text: "Controls where this island renders in (Radius) and hides out (ExitRadius). Explicit Radius/ExitRadius overrides take priority over Clearance and FogBand, clamped so neighbors never overlap." },
   { re: /^MarinaConfig Boats\./, text: "Per-skiff stats and shop requirements. Speed = BaseSpeed × (1 + Engine × EngineSpeed) × SpeedMultiplier. Capacity = round(Capacity × (1 + Storage × StorageCapacity))." },
   { re: /^MarinaConfig (?:PerLevel|UpgradePrices)/, text: "Applies to all skiff upgrades in the Marina dealership (levels 1 to 5)." },
-  { re: /^SkiffConfig Routes\.isle_/, text: "Per-island route & dock settings. Fish spawns and level ranges live in Fish species & spawns; trip catch limit uses MarinaConfig Boats Capacity." },
+  { re: /^SkiffConfig Routes\.isle_/, text: "Per-island route, Rebirth unlock (RequiredRebirths 1–6), and dock settings. Fish spawns and level ranges live in Fish species & spawns; trip catch limit uses MarinaConfig Boats Capacity." },
 ];
 const infoFor = (list, mod, p) => (list.find((i) => i.re.test(mod + " " + p)) || {}).text;
 function infoIcon(text) {
@@ -527,7 +532,7 @@ async function api(url, body) {
 }
 
 // ---------- History ----------
-const ACTIONS = { edit: "Edited", draft: "Sent to Studio", publish: "Published", settings: "Settings", refresh: "Live update", player: "Player save", leaderboard: "Leaderboard", values: "Value list" };
+const ACTIONS = { edit: "Edited", draft: "Sent to Studio", publish: "Published", pull: "Pulled from Roblox", settings: "Settings", refresh: "Live update", player: "Player save", leaderboard: "Leaderboard", values: "Value list" };
 async function showHistory() {
   $("histList").innerHTML = `<div class="empty">Loading…</div>`;
   $("historyDlg").showModal();
@@ -568,7 +573,7 @@ function classify(mod,p) {
   if(/^Ambient/.test(root))return "Swimming fish";
   if(/^Expedition/.test(root))return "Deep Sea Expedition";
   if(/POTION|GAMEPASS|TRAINING_EVENT|TRAINING_MAX/.test(root))return "Boosts & passes";
-  if(/STRENGTH|XP|Rebirth|REBIRTH/.test(root))return "Leveling & rebirth";
+  if(/STRENGTH|XP|Rebirth|REBIRTH|LevelScaling/.test(root))return "Leveling & rebirth";
   if(/SEASON|TEMP|Temperature|DAY_NIGHT|COLD|Season|WATER/.test(root))return "Time & water";
   return "Bites, luck & mutations";
  }
@@ -606,6 +611,11 @@ function describe(mod,p){
  const help=reference(mod,p,infoFor(INFO,mod,p)) || {unit:"setting",text:"New setting from the game. Check the source path before changing its default."};
  if(slot) return {...sp,cat,help:{...help,text:help.text+" Fish names follow the December 12 Studio snapshot. Verify the slot if the roster changed."}};
  return {...sp,cat,help};
+}
+function formatListSource(info){
+ if(info&&info.source==="game")return`Value list from the live game (place v${info.placeVersion}, ${new Date(info.updated).toLocaleString()})`;
+ if(info&&info.source==="studio")return`Value list from Studio playtest (${new Date(info.updated).toLocaleString()})`;
+ return"Value list from the Studio snapshot";
 }
 function renderNav(){
  const nav=$("nav"),choice=$("sectionPicker");
@@ -741,6 +751,7 @@ function rowEl({ mod, p, name, help }) {
 function sameOverrides(a, b) { return JSON.stringify(sortObj(a || {})) === JSON.stringify(sortObj(b || {})); }
 function sortObj(o) { if (!o || typeof o !== "object") return o; return Object.keys(o).sort().reduce((r, k) => ((r[k] = sortObj(o[k])), r), {}); }
 
+let pulling = false;
 function refreshChrome() {
   $("resetModule").disabled=!!$("search").value.trim()||!changedCount(state.module);
   const n = totalChanges();
@@ -752,7 +763,7 @@ function refreshChrome() {
   else if (sameOverrides(r.published, state.overrides)) { pill.textContent = "Live game is up to date" + (r.publishedVersion ? " (config v" + r.publishedVersion + ")" : ""); pill.className = "pill ok"; }
   else { pill.textContent = "Changes not live yet" + (r.draft && sameOverrides(r.draft, state.overrides) ? " · draft saved for Studio" : ""); pill.className = "pill warn"; }
   const connected = r && r.connected;
-  $("draftBtn").disabled = !connected; $("publishBtn").disabled = !connected; $("refreshBtn").disabled = !connected;
+  $("draftBtn").disabled = !connected; $("publishBtn").disabled = !connected; $("refreshBtn").disabled = !connected; $("pullBtn").disabled = !connected || pulling;
 }
 
 async function checkRoblox() {
@@ -815,6 +826,79 @@ $("refreshBtn").onclick = async () => {
   try { const r = await api("/api/roblox/refresh-live", {}); flash("Live servers told to load config v" + (r.configVersion || "?") + ". They apply it within a few seconds."); }
   catch (e) { flash(e.message, true); }
   $("refreshBtn").disabled = false;
+};
+$("pullBtn").onclick = async () => {
+  pulling = true;
+  refreshChrome();
+  flash("Pulling latest build defaults and overrides from Roblox…");
+  try {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      await api("/api/overrides", { overrides: state.overrides });
+    }
+    const pulled = await api("/api/roblox/pull", {});
+    state.roblox = pulled.roblox;
+    if (pulled.defaultsInfo) $("listSource").textContent = formatListSource(pulled.defaultsInfo);
+    refreshChrome();
+
+    let synced = null;
+    if (!pulled.syncRequestAt) {
+      const s = await api("/api/state");
+      state.defaults = s.defaults;
+      if (s.defaultsInfo) $("listSource").textContent = formatListSource(s.defaultsInfo);
+      render();
+      refreshChrome();
+    } else {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await new Promise((r) => setTimeout(r, 1200));
+        const s = await api("/api/state");
+        state.defaults = s.defaults;
+        if (s.defaultsInfo) $("listSource").textContent = formatListSource(s.defaultsInfo);
+        render();
+        refreshChrome();
+        if (s.defaultsInfo && s.defaultsInfo.syncAt === pulled.syncRequestAt && s.defaultsInfo.syncFulfilledAt) {
+          synced = s.defaultsInfo;
+          break;
+        }
+      }
+    }
+
+    let imported = false;
+    const diffCount = diffLines().length;
+    if (diffCount > 0) {
+      const hasEdits = totalChanges() > 0;
+      const ver = (pulled.roblox && pulled.roblox.publishedVersion) || "?";
+      const ok = !hasEdits || confirm(
+        `Roblox live config v${ver} differs from your current website overrides on ${diffCount} value(s).\n\n` +
+        `Replace your website overrides with Roblox's live values?\n` +
+        `(Cancel keeps your edits while still refreshing game defaults.)`
+      );
+      if (ok) {
+        const imp = await api("/api/roblox/import-published", {});
+        state.overrides = imp.overrides || {};
+        imported = true;
+        render();
+        refreshChrome();
+      }
+    }
+
+    if (!pulled.syncRequestAt) {
+      flash((imported ? "Loaded live Roblox overrides. " : "Checked Roblox overrides. ") + "Local mode reads code defaults from defaults.json.");
+    } else if (synced) {
+      const fromWhere = synced.syncSource === "studio" ? "Studio playtest" : `live server (place v${synced.syncPlaceVersion})`;
+      flash(`Pulled latest defaults from ${fromWhere}${imported ? " and loaded live Roblox overrides" : ""}.`);
+    } else if (pulled.messaging && !pulled.messaging.ok) {
+      flash((imported ? "Live Roblox overrides pulled. " : "Checked Roblox overrides. ") + "Live server ping unavailable; press Play in Studio to sync Studio defaults.");
+    } else {
+      flash((imported ? "Live Roblox overrides pulled. " : "Checked Roblox overrides. ") + "Waiting for a running game server or Studio playtest to report code defaults.");
+    }
+  } catch (e) {
+    flash(e.message, true);
+  } finally {
+    pulling = false;
+    checkRoblox();
+  }
 };
 $("publishDlg").addEventListener("close", async () => {
   if ($("publishDlg").returnValue !== "publish") return;
@@ -1021,9 +1105,7 @@ async function loadEditor() {
     $("keyFields").hidden = state.hosted;
     $("hostedKeyNote").hidden = !state.hosted;
     const info = s.defaultsInfo;
-    $("listSource").textContent = info && info.source === "game"
-      ? `Value list from the live game (place v${info.placeVersion}, ${new Date(info.updated).toLocaleString()})`
-      : "Value list from the Studio snapshot";
+    $("listSource").textContent = formatListSource(info);
     render(); refreshChrome(); checkRoblox();
   } catch (e) {
     $("groups").innerHTML = `<div class="empty">Could not load values: ${esc(e.message)}</div>`;

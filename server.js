@@ -326,6 +326,33 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/roblox") {
       return send(res, 200, await robloxStatus());
     }
+    if (req.method === "POST" && url.pathname === "/api/roblox/pull") {
+      if (!settings().apiKey) return send(res, 400, { error: "Add your Roblox API key first (Settings)." });
+      const r = await robloxStatus();
+      if (!r.connected) return send(res, 502, { error: r.reason || "Could not read Roblox configs" });
+      return send(res, 200, {
+        ok: true,
+        syncRequestAt: null,
+        messaging: { ok: false, error: "Local editor reads defaults.json from disk; use the hosted editor for live server pings." },
+        roblox: r,
+        defaultsInfo: { source: "snapshot", placeVersion: null, updated: null },
+        overrides: cleanOverrides(readJson(FILES.overrides, {})),
+      });
+    }
+    if (req.method === "POST" && url.pathname === "/api/roblox/import-published") {
+      if (!settings().apiKey) return send(res, 400, { error: "Add your Roblox API key first (Settings)." });
+      const live = await publishedOverrides();
+      const before = cleanOverrides(readJson(FILES.overrides, {}));
+      const imported = cleanOverrides(live.overrides);
+      const changes = diff(before, imported);
+      writeJson(FILES.overrides, imported);
+      logChange(user, "pull", {
+        changes,
+        configVersion: live.version,
+        note: "Pulled live overrides from Roblox config v" + (live.version || "?"),
+      });
+      return send(res, 200, { ok: true, overrides: imported, configVersion: live.version, changes });
+    }
     if (req.method === "POST" && (url.pathname === "/api/roblox/draft" || url.pathname === "/api/roblox/publish")) {
       if (!settings().apiKey) return send(res, 400, { error: "Add your Roblox API key first (Settings)." });
       const body = await readBody(req);
