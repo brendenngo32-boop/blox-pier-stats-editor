@@ -379,3 +379,86 @@ test("POST /api/overrides validates and preserves FishConfig SectionSpawnWeights
     },
   });
 });
+
+// ---------- 2026-12-14 website update for the progression + Robux overhaul ----------
+
+function robloxFetchStub(calls, { messagingStatus = 200 } = {}) {
+  return async (url, init = {}) => {
+    const u = String(url);
+    calls.push({ url: u, method: init.method || "GET", body: init.body });
+    if (u.includes("securetoken@system.gserviceaccount.com")) return jsonResponse({ keys: [auth.jwk] }, 200, { "cache-control": "max-age=3600" });
+    if (u.endsWith("/repositories/InExperienceConfig")) return jsonResponse({ entries: {}, metadata: { configVersion: 7 } });
+    if (u.endsWith("/repositories/InExperienceConfig/draft")) return init.method === "PATCH" ? jsonResponse({ draftHash: "h1" }) : jsonResponse({}, 404);
+    if (u.endsWith("/repositories/InExperienceConfig/publish")) return jsonResponse({ configVersion: 8 });
+    if (u.includes(":publishMessage")) return messagingStatus === 200 ? jsonResponse({}) : new Response("nope", { status: messagingStatus });
+    throw new Error("Unexpected fetch: " + u);
+  };
+}
+const ingest = (env, body) => worker.fetch(new Request("https://worker.test/api/ingest-defaults", {
+  method: "POST",
+  headers: { "X-Ingest-Secret": env.INGEST_SECRET, "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+}), env).then((r) => r.json());
+
+test("a value list pulled from Studio is not replaced by live servers still running the same place version", async (t) => {
+  const db = createMemoryD1();
+  const env = makeEnv(auth, db);
+  db._kv.set("defaults", JSON.stringify({ values: { FishingConfig: { MAX_REBIRTHS: 6 } }, source: "game", placeVersion: 679, hash: "live", updated: "2026-12-14T00:00:00.000Z" }));
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = robloxFetchStub([]);
+
+  const pull = await (await worker.fetch(new Request("https://worker.test/api/roblox/pull", { method: "POST", headers: { Authorization: "Bearer " + auth.token }, body: "{}" }), env)).json();
+  const studio = await ingest(env, { placeVersion: 674, source: "studio", syncRequestAt: pull.syncRequestAt, values: { FishingConfig: { MAX_REBIRTHS: 6, "Paragon.BaseCoins": 2000000 } } });
+  assert.equal(studio.stored, true);
+
+  // A live server on the old place (v679) restarts and reports its older list: keep the Studio list.
+  const restart = await ingest(env, { placeVersion: 679, source: "game", values: { FishingConfig: { MAX_REBIRTHS: 6 } } });
+  assert.equal(restart.stored, undefined);
+  assert.match(restart.kept, /Studio/);
+  assert.equal(JSON.parse(db._kv.get("defaults")).values.FishingConfig["Paragon.BaseCoins"], 2000000);
+
+  // After the place is published (v680), the live list takes over again.
+  const published = await ingest(env, { placeVersion: 680, source: "game", values: { FishingConfig: { MAX_REBIRTHS: 6, "Paragon.BaseCoins": 2000000 } } });
+  assert.equal(published.stored, true);
+  assert.equal(JSON.parse(db._kv.get("defaults")).source, "game");
+});
+
+test("Publish to game also tells running servers to load the new values", async (t) => {
+  const db = createMemoryD1();
+  const env = makeEnv(auth, db);
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const calls = [];
+  globalThis.fetch = robloxFetchStub(calls);
+  const publish = (env) => worker.fetch(new Request("https://worker.test/api/roblox/publish", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + auth.token, "Content-Type": "application/json" },
+    body: JSON.stringify({ overrides: {}, message: "test" }),
+  }), env).then((r) => r.json());
+
+  const ok = await publish(env);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.liveUpdate.ok, true);
+  const msg = calls.find((c) => c.url.includes(":publishMessage"));
+  assert.ok(msg, "expected a live-server message after publishing");
+  assert.equal(JSON.parse(JSON.parse(msg.body).message).refresh, true);
+
+  // If messaging is refused, the publish still counts and the page is told servers update on their own.
+  globalThis.fetch = robloxFetchStub([], { messagingStatus: 403 });
+  const partial = await publish(env);
+  assert.equal(partial.ok, true);
+  assert.equal(partial.liveUpdate.ok, false);
+  assert.match(partial.liveUpdate.error, /messaging/);
+});
+
+test("the online editor has no local-only Settings route left", async () => {
+  const db = createMemoryD1();
+  const env = makeEnv(auth, db);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = robloxFetchStub([]);
+  try {
+    const r = await worker.fetch(new Request("https://worker.test/api/settings", { method: "POST", headers: { Authorization: "Bearer " + auth.token }, body: "{}" }), env);
+    assert.equal(r.status, 404);
+  } finally { globalThis.fetch = originalFetch; }
+});

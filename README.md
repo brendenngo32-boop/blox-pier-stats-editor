@@ -1,85 +1,58 @@
 # Blox Pier Stats Editor
 
-A small website on your computer for changing Blox Pier's game values (prices, fish stats, XP, shark health, odds and so on) without editing scripts.
+A website for changing Blox Pier's game values (prices, fish stats, XP curves, rebirths, Robux pass and product settings, shark health, odds and so on) without editing scripts. It also has Zones, Players and Leaderboards pages.
 
-## Start it
+**Open it:** https://brendenngo32-boop.github.io/blox-pier-stats-editor/docs/ and sign in with an allowed Google account.
 
-Double-click **Start Editor.bat**. It opens http://localhost:4977 in your browser. Keep the black window open while you edit. (Needs Node.js, which is already installed on this PC.)
+This is the only editor. The old local version that ran on your PC was retired on 2026-12-14. Its files and old change log are in `blox-pier-config-editor-local-backup-2026-12-14`, next to this folder.
 
-Every change saves on this computer straight away (in `overrides.json`). Changed values turn tan, and the ↺ button puts one back to its default.
+## Pages
 
-## Connect it to Roblox (one time)
-
-1. Go to create.roblox.com, then **Open Cloud → API Keys → Create API Key**.
-2. Under **Access Permissions**, add **universe** for the Blox Pier experience with **Read** and **Write**.
-3. Under **Security**, add your IP address (or `0.0.0.0/0`), save, and copy the key.
-4. In the editor, click **Settings**, paste the key, and press Save. The badge at the top turns green or orange once it can reach Roblox.
-
-The key is stored only in `settings.local.json` in this folder. Don't share that file.
+- **Game values:** every editable number and on/off value, grouped by system. Changed values turn tan, and ↺ puts one back to its default. Edits save to the website straight away.
+  - **Robux (aid-only):** game passes and developer products. They only speed things up or smooth them out; none of them grant coins, levels, XP lumps or rebirths. An ID of 0 shows **Coming soon** in the game shop. Put in the real ID and publish to put it on sale.
+- **Zones:** drag fish in and out of each area's spawn pool.
+- **Players:** look up a save, see a summary (coins, levels, rebirths, Paragon, Trophy Bait, Robux purchases) and edit any field. Every save needs a reason. Editing is blocked while the player is in Blox Pier.
+- **Leaderboards:** change or remove an entry, with a reason.
+- **History:** every edit, draft, publish, player save and leaderboard change, newest first.
 
 ## Send changes to the game
 
-- **Send to Studio (draft)** stores your changes as a draft Experience Config. Press Play in Studio to test them; real players don't get them yet.
-- **Publish to game** makes them live. Running servers pick them up within about 5 minutes, with no game publish or restart. The window lists every value that will change first.
+- **Send to Studio (draft)** stores your changes as a draft Experience Config. A running Studio playtest picks it up within a few seconds; players don't see it.
+- **Publish to game** makes them live and tells running servers to load them right away. No place publish is needed. The window lists every value that will change first.
+- **Pull from Roblox** asks a running live server or Studio playtest for the values in code, so new stats show up, and can copy the live overrides back into the website.
 
-You can undo a live change by putting the value back (↺) and publishing again, or by rolling back the config on the Creator Hub **Configs** page.
+To undo a live change, put the value back (↺) and publish again, or roll back the config on the Creator Hub **Configs** page.
 
-## Online editor (GitHub Pages + Cloudflare Worker)
+## How it is built
 
-The same page also runs online, so you can edit from any computer or phone:
+- `docs/` is the GitHub Pages site (`index.html`, `reference.js` for the help text, `fish-models.json` for Zones previews). `docs/config.js` says where the Worker is. The root `index.html` only redirects to `docs/`.
+- `worker/` is a Cloudflare Worker with a D1 database. It checks the Google sign-in (Firebase), holds the Roblox API key as a secret, keeps your working values and the change log, and talks to Roblox Open Cloud.
+- `defaults.json` is a snapshot of the code values, used until a game server reports its own list. Live servers send their list when they start (`LiveConfigReporter` in Studio), and **Pull from Roblox** asks for it. A list pulled from a Studio playtest stays until the place is published, so values that only exist in the Studio draft show up first.
 
-- `docs/` is the GitHub Pages site. `docs/config.js` says where the Worker is.
-- `worker/` is a free Cloudflare Worker that checks the Google sign-in, holds the Roblox API key as a secret, keeps your working values and the change log in a D1 database, and talks to Roblox.
-- Live game servers send the values written in code to the Worker when they start (`LiveConfigReporter` in Studio), so new fish, gear and prices show up on the website after you publish the place. The footer says which list you're looking at.
+Worker settings live in `worker/wrangler.toml` (variables) and Cloudflare secrets: `ROBLOX_API_KEY` (Open Cloud key with universe read + write, data stores, ordered data stores and messaging publish), `INGEST_SECRET` (shared with Studio's `ServerScriptService.Server.LiveConfigEndpoint`) and `ALLOWED_EMAILS` (comma separated, kept secret so the public repo has no emails).
 
-One-time setup:
+To change a secret, run this in the `worker` folder:
 
-1. **GitHub Pages:** repo **Settings → Pages → Deploy from a branch → `main` / `/docs`**. (Free accounts need the repo to be public. No secrets are in it.)
-2. **Firebase:** create a project, turn on **Authentication → Google**, add a Web app, and add `brendenngo32-boop.github.io` under **Authentication → Settings → Authorized domains**. Put the web config in `worker/wrangler.toml` (`FIREBASE_CONFIG`). The allowed Google emails are a Worker secret so they stay out of the public repo: `npx wrangler secret put ALLOWED_EMAILS` (comma separated).
-3. **Cloudflare** (in the `worker` folder):
-   ```
-   npm install
-   npx wrangler login
-   npx wrangler d1 create blox-pier-stats-editor      # paste the database_id into wrangler.toml
-   npm run db:init
-   npx wrangler secret put ROBLOX_API_KEY             # your Open Cloud key (universe read + write, no IP restriction)
-   npx wrangler secret put INGEST_SECRET              # any long random text
-   npm run deploy
-   ```
-4. Put the Worker address in `docs/config.js`. In Studio, put the same address and the INGEST_SECRET in `ServerScriptService.Server.LiveConfigEndpoint`, and turn on **Game Settings → Security → Allow HTTP Requests**.
+```
+npx wrangler secret put ROBLOX_API_KEY
+```
 
-To change a setting later, edit `wrangler.toml` and run `npm run deploy` again.
+To deploy a Worker change: `npm run deploy` in `worker`. Site changes go live when they're pushed to `main` (GitHub Pages).
 
-## Change history
+## Tests
 
-Every change is written to `changes.log.jsonl` in this folder: who made it, when, and each value's old and new number. **Edited** entries are saves on this computer. **Sent to Studio** and **Published** entries compare against what was live at the time, and a publish also records the config version and your note. Click **History** in the editor to read it.
+```
+node --test test/*.mjs
+```
 
-## Sign-in with Firebase (optional)
-
-Without `auth.config.json` the editor runs in local mode: no sign-in, and only this computer can open it (history shows "local user"). To require sign-in:
-
-1. Go to console.firebase.google.com, create a project (Google Analytics is not needed).
-2. **Build → Authentication → Get started → Sign-in method → Google → Enable**, then Save.
-3. **Project settings (gear) → General → Your apps → Web (`</>`)**, register an app (no hosting needed) and copy the `firebaseConfig` values.
-4. Copy `auth.config.example.json` to `auth.config.json`, paste `apiKey`, `authDomain`, `projectId` and `appId`, and list the Google emails allowed to edit under `allowedEmails`.
-5. Restart the editor. It now shows a **Sign in with Google** screen, and the server checks every request's Firebase token and the allowed list. The history records each person's email.
-
-`localhost` is allowed by Firebase by default. If you later host the editor on another address, add it under **Authentication → Settings → Authorized domains** and start the server with `HOST=0.0.0.0`.
-
-## Files that stay off GitHub
-
-`.gitignore` keeps `settings.local.json` (Roblox API key), `auth.config.json` (allowed emails), `overrides.json` and `changes.log.jsonl` out of the repository.
+No packages are needed besides Node. `test/editor.test.mjs` checks the value list, help text and page helpers; `test/worker.test.mjs` runs the Worker with a fake database and a fake Roblox.
 
 ## How it works in the game
 
-- The editor writes one Experience Config key, `BloxPierOverrides`: only the values that differ from the code.
-- `ServerScriptService.Server.Systems.LiveConfigService` reads it first thing in Bootstrap and applies it over the modules in `ReplicatedStorage.Shared.Config`. It re-applies when a new publish arrives.
+- The website writes one Experience Config key, `BloxPierOverrides`: only the values that differ from the code.
+- `ServerScriptService.Server.Systems.LiveConfigService` reads it first thing in Bootstrap and applies it over the modules in `ReplicatedStorage.Shared.Config`. It re-applies when a publish message arrives.
 - `ReplicatedFirst.LiveConfigClient` applies the same values on each player's client.
-- `ReplicatedStorage.Shared.Modules.LiveConfig` does the applying. It only changes numbers and on/off values that already exist, and it warns in the Output for anything it skips.
+- `ReplicatedStorage.Shared.Modules.LiveConfig` does the applying. It only changes numbers and on/off values that already exist, so the website can't add new rewards to a Robux product. Any new Config module becomes editable automatically.
 - If configs can't load, the game uses the values in code.
 
-Values that scripts copy once when they start (rather than read each time) only change for new servers. Most gameplay numbers are read each time.
-
-## Refreshing the value list
-
-`defaults.json` is a snapshot of the code values from Studio (December 2026). If you add new stats or change a default in code, ask Claude to re-export `defaults.json`.
+Values that scripts copy once when they start, rather than read each time, only change for new servers. Most gameplay numbers are read each time.

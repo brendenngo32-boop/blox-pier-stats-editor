@@ -322,11 +322,20 @@ async function handle(request, env) {
     const now = Date.now();
     const matchesSync = Boolean(syncRequest && !syncRequest.fulfilledAt && now <= Number(syncRequest.expiresAt || 0) && b.syncRequestAt && Number(b.syncRequestAt) === Number(syncRequest.at));
     if (!matchesSync && current && current.placeVersion && placeVersion < current.placeVersion) return { ok: true, kept: "newer place version already stored" };
+    // A list pulled from a Studio playtest is ahead of the live game. Live servers still on the place version
+    // that was live at the pull must not swap it back; the next place publish (a higher version) does.
+    if (!matchesSync && current && current.source === "studio" && b.source !== "studio" && placeVersion <= Number(current.livePlaceVersion || 0)) {
+      return { ok: true, kept: "Studio list kept until the place is published (live place v" + current.livePlaceVersion + ")" };
+    }
     const hash = await sha256(text);
     const unchanged = Boolean(current && current.hash === hash);
-    if (unchanged && !matchesSync) return { ok: true, kept: "unchanged" };
     const source = b.source === "studio" ? "studio" : "game";
-    await kvSet(env, "defaults", { values: b.values, source, placeVersion, hash, updated: new Date().toISOString() });
+    // Same list, but now confirmed by the live game after a publish: record it as the live list.
+    const liveTakesOver = Boolean(current && current.source === "studio" && source === "game");
+    if (unchanged && !matchesSync && !liveTakesOver) return { ok: true, kept: "unchanged" };
+    const record = { values: b.values, source, placeVersion, hash, updated: new Date().toISOString() };
+    if (source === "studio") record.livePlaceVersion = current ? (current.source === "studio" ? Number(current.livePlaceVersion || 0) : Number(current.placeVersion || 0)) : 0;
+    await kvSet(env, "defaults", record);
     if (matchesSync) {
       syncRequest.fulfilledAt = new Date().toISOString();
       syncRequest.fulfilledSource = source;
@@ -408,8 +417,14 @@ async function handle(request, env) {
     const isDraft = path.endsWith("draft");
     const message = isDraft ? undefined : String(b.message || "Blox Pier Stats Editor update").slice(0, 200);
     const result = isDraft ? await saveDraft(env, overrides) : await publish(env, overrides, message);
-    await logChange(env, user.email, isDraft ? "draft" : "publish", { changes, message, configVersion: isDraft ? undefined : result && result.configVersion, previousVersion: live.version });
-    return { ok: true, result };
+    // Publishing also tells running servers to load the new values now (one button instead of two).
+    let liveUpdate;
+    if (!isDraft) {
+      try { await notifyLiveServers(env); liveUpdate = { ok: true }; }
+      catch (e) { liveUpdate = { ok: false, error: e.message || String(e) }; }
+    }
+    await logChange(env, user.email, isDraft ? "draft" : "publish", { changes, message, configVersion: isDraft ? undefined : result && result.configVersion, previousVersion: live.version, liveUpdate });
+    return { ok: true, result, liveUpdate };
   }
   const playerResult = await handlePlayers(request, env, url, path, body, user.email, logChange);
   if (playerResult !== undefined) return playerResult;
@@ -463,9 +478,6 @@ async function handle(request, env) {
       note: "Pulled live overrides from Roblox config v" + (live.version || "?"),
     });
     return { ok: true, overrides: imported, configVersion: live.version, changes };
-  }
-  if (request.method === "POST" && path === "/api/settings") {
-    throw new HttpError(400, "On the hosted editor the Roblox key is a Cloudflare Worker secret. Change it with: npx wrangler secret put ROBLOX_API_KEY");
   }
   throw new HttpError(404, "Not found");
 }

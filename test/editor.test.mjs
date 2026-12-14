@@ -56,7 +56,7 @@ function loadIndexHelpers() {
   const idx = mainScript.indexOf("function renderNav()");
   assert.ok(idx > 0, "Expected function renderNav() in docs/index.html");
   const headScript = mainScript.slice(0, idx);
-  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor, formatListSource, defaultIslandPool };`, ctx);
+  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor, formatListSource, defaultIslandPool, robuxStatus: typeof robuxStatus === 'function' ? robuxStatus : undefined, playerSummary: typeof playerSummary === 'function' ? playerSummary : undefined, playerFieldLabel: typeof playerFieldLabel === 'function' ? playerFieldLabel : undefined };`, ctx);
   return ctx.__exports;
 }
 
@@ -165,6 +165,7 @@ test("website includes detailed explanations, group tips, and backend guide", ()
 });
 
 test("defaults.json syncs open main pier, bumped levels, LevelScaling, and Rebirths 1-6 outer islands", () => {
+  // Values follow the Studio code (re-exported 2026-12-14 from draft v685, which has the later economy rebalance).
   assert.equal(defaults.ZonesConfig["Zones[mid_pier].UnlockedByDefault"], true);
   assert.equal(defaults.ZonesConfig["Zones[outer_pier].UnlockedByDefault"], true);
   assert.equal(defaults.ZonesConfig["Zones[outer_pier].RequiredFishingLevel"], 10);
@@ -189,22 +190,22 @@ test("defaults.json syncs open main pier, bumped levels, LevelScaling, and Rebir
   assert.equal(defaults.FishConfig["LevelBands.isle_lantern5[2]"], 100);
 
   assert.equal(defaults.FishingConfig.FISHING_BASE_XP, 100);
-  assert.equal(defaults.FishingConfig.FISHING_XP_GROWTH, 1.06);
+  assert.equal(defaults.FishingConfig.FISHING_XP_GROWTH, 1.03);
   assert.equal(defaults.FishingConfig.STRENGTH_BASE_XP, 120);
   assert.equal(defaults.FishingConfig.STRENGTH_XP_GROWTH, 1.055);
 
   assert.equal(defaults.FishingConfig.MAX_REBIRTHS, 6);
   assert.equal(defaults.FishingConfig["RebirthRequirements[1].RequiredFishingLevel"], 20);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[4].Coins"], 150000);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[5].Coins"], 400000);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[6].Coins"], 1000000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[4].Coins"], 900000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[5].Coins"], 1800000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[6].Coins"], 4000000);
   assert.equal(defaults.FishingConfig["RebirthRequirements[6].RequiredFishingLevel"], 100);
 
   assert.equal(defaults.FishingConfig["LevelScaling.Enabled"], true);
   assert.equal(defaults.FishingConfig["LevelScaling.MaxFishLevel"], 105);
   assert.equal(defaults.FishingConfig["LevelScaling.UnderLevelSpeedPerLevel"], 0.045);
-  assert.equal(defaults.FishingConfig["LevelScaling.RewardCoinsPerLevel"], 0.1);
-  assert.equal(defaults.FishingConfig["LevelScaling.RewardXPPerLevel"], 0.14);
+  assert.equal(defaults.FishingConfig["LevelScaling.RewardCoinsPerLevel"], 0.06);
+  assert.equal(defaults.FishingConfig["LevelScaling.RewardXPPerLevel"], 0.08);
 
   const expectedRebirths = [
     ["isle_reef0", 1],
@@ -270,10 +271,10 @@ test("website includes Pull from Roblox button, handlers, and Studio source form
   assert.match(htmlSource, /\/api\/roblox\/pull/);
   assert.match(htmlSource, /\/api\/roblox\/import-published/);
 
-  const serverSource = fs.readFileSync(path.join(rootDir, "server.js"), "utf8");
-  assert.match(serverSource, /\/api\/roblox\/pull/);
-  assert.match(serverSource, /\/api\/roblox\/import-published/);
-  assert.match(serverSource, /fish-models\.json/);
+  // The local Stats Editor server was retired on 2026-12-14; the Worker serves these routes.
+  const workerSource = fs.readFileSync(path.join(rootDir, "worker", "src", "index.js"), "utf8");
+  assert.match(workerSource, /\/api\/roblox\/pull/);
+  assert.match(workerSource, /\/api\/roblox\/import-published/);
 });
 
 test("fish-models.json and Islands drag-and-drop view with 3D previews are wired up", () => {
@@ -402,4 +403,112 @@ test("Expedition edits stay in the correct numeric slot and reset without changi
   assert.equal(get("expedition").length, 11);
   set("expedition", original);
   assert.deepEqual(state.overrides.FishConfig, { "SectionSpawnWeights.hut_dock[1].Weight": 22 });
+});
+
+
+// ---------- 2026-12-14 progression + Robux overhaul ----------
+const OVERHAUL_FISHING_KEYS = [
+  "RebirthPerks[1].Coins", "RebirthPerks[6].Luck", "Paragon.BaseCoins", "Paragon.CoinGrowth", "Paragon.FishCycle[1]",
+  "Paragon.BaseFishingLevel", "Paragon.FishingLevelPerParagon", "Paragon.RequiredStrengthLevel",
+  "ParagonPerks.CoinsPer", "ParagonPerks.XPPer", "ParagonPerks.LuckPer", "ParagonPerks.MaxLevels",
+  "FishingMilestones.Every", "FishingMilestones.MaxMilestones", "FishingMilestones.LuckPerMilestone", "FishingMilestones.XPPerMilestone",
+  "TrophyBait.BasePrice", "TrophyBait.RebirthGrowth", "TrophyBait.ChargesPerPack", "TrophyBait.MaxCharges", "TrophyBait.SpeciesChance",
+  "TROPHY_BAIT_MAX_CHARGES", "POTION_PRICE_REBIRTH_GROWTH", "AUTO_TRAIN_TAPS_PER_SECOND",
+  "STRENGTH_LEVEL_XP_KNEE_LEVEL", "STRENGTH_LEVEL_XP_LATE_BONUS_PER_LEVEL", "STRENGTH_LEVEL_XP_MAX_LEVEL",
+  "STRENGTH_LINE_BUFFER_CAP", "STRENGTH_LINE_BUFFER_HALF_LEVEL", "FISHING_TRAINING_XP_LATE_BONUS_PER_LEVEL", "FISHING_TRAINING_XP_LATE_MAX_LEVELS",
+];
+const MONETIZATION_KEYS = [
+  "MAX_PROCESSED_RECEIPTS", "GamePasses.MasterAngler.Id", "GamePasses.MasterAngler.XPMultiplier", "GamePasses.AnglersVIP.Id",
+  "GamePasses.AnglersVIP.ExtraCartRodSlots", "GamePasses.AutoTrain.Id", "Products.ServerBoost.Id", "Products.ServerBoost.DurationSeconds",
+  "Products.ServerBoost.Luck", "Products.ServerBoost.XP", "Products.ServerBoost.MaxStackSeconds", "Products.TrophyBaitPack.Id",
+  "Products.TrophyBaitPack.Charges", "Products.PotionBundle.Id", "Products.PotionBundle.SecondsEach", "Products.SharkLure.Id", "Products.SharkLure.DelaySeconds",
+];
+const FALLBACK_HELP = "New setting from the game. Check the source path before changing its default.";
+
+test("defaults.json carries the progression overhaul and every Robux setting (Studio draft v685)", () => {
+  for (const k of OVERHAUL_FISHING_KEYS) assert.ok(k in defaults.FishingConfig, "FishingConfig missing " + k);
+  assert.equal(defaults.FishingConfig["Paragon.BaseCoins"], 2000000);
+  assert.equal(defaults.FishingConfig["TrophyBait.BasePrice"], 2500);
+  assert.ok(defaults.MonetizationConfig, "MonetizationConfig missing");
+  assert.deepEqual(Object.keys(defaults.MonetizationConfig).sort(), [...MONETIZATION_KEYS].sort());
+  for (const k of MONETIZATION_KEYS.filter((k) => k.endsWith(".Id"))) assert.equal(defaults.MonetizationConfig[k], 0, k + " should still be 0");
+});
+
+test("Robux settings get their own section, groups and plain-language help", () => {
+  const ui = loadIndexHelpers();
+  assert.equal(ui.sectionName("MonetizationConfig"), "Robux (aid-only)");
+  assert.ok(ui.families.some(([, mods]) => mods.includes("MonetizationConfig")), "MonetizationConfig needs a family");
+  assert.equal(ui.classify("MonetizationConfig", "GamePasses.AnglersVIP.Id"), "Game passes");
+  assert.equal(ui.classify("MonetizationConfig", "Products.ServerBoost.Luck"), "Developer products");
+  assert.equal(ui.classify("MonetizationConfig", "MAX_PROCESSED_RECEIPTS"), "Purchase safety");
+  assert.equal(ui.describe("MonetizationConfig", "Products.ServerBoost.Luck").group, "Server Luck & XP Event");
+  assert.equal(ui.describe("MonetizationConfig", "GamePasses.AnglersVIP.ExtraCartRodSlots").group, "Angler's VIP");
+  for (const k of MONETIZATION_KEYS) {
+    const d = ui.describe("MonetizationConfig", k);
+    assert.notEqual(d.help.text, FALLBACK_HELP, "no help for " + k);
+  }
+  const receipts = ui.describe("MonetizationConfig", "MAX_PROCESSED_RECEIPTS").help.text;
+  assert.match(receipts, /repeat|twice|again/i, "receipt limit should warn about repeat payouts");
+  assert.match(ui.describe("MonetizationConfig", "Products.ServerBoost.Id").help.text, /Coming soon/);
+});
+
+test("pass and product IDs of 0 read Coming soon; a real ID reads On sale", () => {
+  const ui = loadIndexHelpers();
+  assert.equal(typeof ui.robuxStatus, "function");
+  assert.equal(ui.robuxStatus("MonetizationConfig", "Products.SharkLure.Id", 0), "Coming soon");
+  assert.equal(ui.robuxStatus("MonetizationConfig", "GamePasses.AutoTrain.Id", 123456), "On sale");
+  assert.equal(ui.robuxStatus("FishingConfig", "TRAINING_GAMEPASS_ID", 0), "Coming soon");
+  assert.equal(ui.robuxStatus("MonetizationConfig", "Products.SharkLure.DelaySeconds", 20), null);
+  assert.equal(ui.robuxStatus("FishConfig", "Species.pinfish.BaseCoins", 0), null);
+});
+
+test("new progression values sort into the right Fishing & gear filters with help", () => {
+  const ui = loadIndexHelpers();
+  for (const k of ["Paragon.BaseCoins", "ParagonPerks.XPPer", "RebirthPerks[2].Coins", "FishingMilestones.Every", "STRENGTH_LINE_BUFFER_CAP", "STRENGTH_LEVEL_XP_KNEE_LEVEL"]) {
+    assert.equal(ui.classify("FishingConfig", k), "Leveling & rebirth", k);
+  }
+  for (const k of ["TrophyBait.BasePrice", "TrophyBait.SpeciesChance", "TROPHY_BAIT_MAX_CHARGES"]) assert.equal(ui.classify("FishingConfig", k), "Trophy Bait", k);
+  for (const k of ["POTION_PRICE_REBIRTH_GROWTH", "AUTO_TRAIN_TAPS_PER_SECOND"]) assert.equal(ui.classify("FishingConfig", k), "Boosts & passes", k);
+  assert.equal(ui.describe("FishingConfig", "RebirthPerks[3].Coins").group, "Rebirth perks");
+  assert.equal(ui.describe("FishingConfig", "RebirthPerks[3].Coins").name, "Rebirth 3 · Coins");
+  assert.equal(ui.describe("FishingConfig", "Paragon.FishCycle[2]").group, "Paragon");
+  for (const k of OVERHAUL_FISHING_KEYS) assert.notEqual(ui.describe("FishingConfig", k).help.text, FALLBACK_HELP, "no help for " + k);
+});
+
+test("Players tab summarizes progress, Paragon and Trophy Bait, and labels the new save fields", () => {
+  const ui = loadIndexHelpers();
+  assert.equal(typeof ui.playerSummary, "function");
+  const rows = ui.playerSummary({
+    Coins: 1234567, FishingLevel: 102, StrengthLevel: 80, Rebirths: 6, ParagonLevel: 2,
+    TrophyBait: { Charges: 7, Armed: true }, ProcessedReceipts: ["a", "b", "c"],
+  });
+  const map = Object.fromEntries(rows.map((r) => [r.label, r.value]));
+  assert.equal(map.Coins, "1,234,567");
+  assert.equal(map["Fishing level"], "102");
+  assert.equal(map["Strength level"], "80");
+  assert.equal(map.Rebirths, "6 of 6");
+  assert.equal(map.Paragon, "2");
+  assert.equal(map["Trophy Bait"], "7 charges, on");
+  assert.equal(map["Robux purchases"], "3 recorded");
+  const empty = Object.fromEntries(ui.playerSummary({}).map((r) => [r.label, r.value]));
+  assert.equal(empty.Paragon, "0");
+  assert.equal(empty["Trophy Bait"], "0 charges, off");
+  assert.equal(ui.playerFieldLabel(["ParagonLevel"]), "Paragon level");
+  assert.equal(ui.playerFieldLabel(["TrophyBait", "Charges"]), "Trophy Bait charges");
+  assert.equal(ui.playerFieldLabel(["ProcessedReceipts", 0]), "Robux receipt #1");
+  assert.equal(ui.playerFieldLabel(["Coins"]), null);
+});
+
+test("online only: local Stats Editor retired, one publish button, no Settings dialog", () => {
+  for (const f of ["server.js", "Start Editor.bat", "auth.config.example.json"]) {
+    assert.equal(fs.existsSync(path.join(rootDir, f)), false, f + " should be retired");
+  }
+  assert.doesNotMatch(htmlSource, /id="settingsBtn"|id="settingsDlg"|id="refreshBtn"/);
+  assert.doesNotMatch(htmlSource, /\/api\/settings|Saved on this computer|local-only mode/);
+  assert.match(htmlSource, /id="publishBtn"/);
+  assert.match(htmlSource, /liveUpdate/);
+  const readme = fs.readFileSync(path.join(rootDir, "README.md"), "utf8");
+  assert.doesNotMatch(readme, /Start Editor\.bat|localhost:4977|settings\.local\.json/);
+  const ignore = fs.readFileSync(path.join(rootDir, ".gitignore"), "utf8");
+  assert.match(ignore, /settings\.local\.json/);
 });

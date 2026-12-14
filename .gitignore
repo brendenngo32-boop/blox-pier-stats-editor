@@ -1,9 +1,9 @@
-# Secrets and per-computer files: never commit these
+# Secrets: never commit these (the repo is public)
 settings.local.json
 auth.config.json
 .env
 
-# Your working values and the change log stay on this computer
+# Files from the retired local editor, in case an old copy is restored here
 overrides.json
 changes.log.jsonl
 

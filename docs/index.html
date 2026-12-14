@@ -166,6 +166,11 @@
   .compact .explanation {display:none}
   .control {text-align:right;flex-shrink:0}
   .reading {color:var(--teal);display:block;font-size:12px;font-weight:650;margin-top:3px}
+  .reading.soon {color:#9a6a1f} .reading.onsale {color:#1f7a3f}
+  .psummary {display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
+  .psummary div {background:#fff;border:1px solid var(--line, #ddd);border-radius:8px;padding:8px 10px}
+  .psummary small {display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+  .psummary b {font-size:15px}
   #groups .reset {font-size:17px}
   #groups input[type=number] {font-variant-numeric:tabular-nums;font-weight:600;padding:7px}
   #groups input:focus-visible,button:focus-visible {outline:3px solid #23afa6;outline-offset:2px}
@@ -206,11 +211,9 @@
   <button class="ghost" id="signOutBtn" hidden>Sign out</button>
   <button class="ghost" id="historyBtn">History</button>
   <button class="ghost" id="guideBtn">Guide</button>
-  <button class="ghost values-only" id="settingsBtn">Settings</button>
   <button class="ghost values-only" id="pullBtn" title="Pulls latest code defaults from a running live server or Studio playtest, and checks live Roblox Experience Config overrides.">Pull from Roblox</button>
   <button class="primary values-only" id="draftBtn" title="Saves your changes to Roblox as a draft. Studio playtests use drafts; players do not see them yet.">Send to Studio (draft)</button>
-  <button class="ghost values-only" id="refreshBtn" title="Tells every running game server to load the published values now, instead of within about 5 minutes.">Update live servers now</button>
-  <button class="live values-only" id="publishBtn" title="Makes your changes live in the real game within a few minutes.">Publish to game</button>
+  <button class="live values-only" id="publishBtn" title="Makes your changes live in the real game and tells running servers to load them now.">Publish to game</button>
 </header>
 <main>
   <nav id="nav" aria-label="Game systems"></nav>
@@ -275,27 +278,6 @@
 <div id="tip" role="tooltip" hidden></div>
 <footer><span id="changeCount">No changes</span><span class="msg" id="msg"></span><span class="spacer"></span><span id="listSource" style="opacity:.75"></span></footer>
 
-<dialog id="settingsDlg">
-  <form method="dialog">
-    <div class="body">
-      <h2>Connect to Roblox</h2>
-      <p id="hostedKeyNote" hidden>On the online editor, the Roblox API key lives in the Cloudflare Worker as a secret, so it is never in this page. To change it, run <code>npx wrangler secret put ROBLOX_API_KEY</code> in the editor's <code>worker</code> folder.</p>
-      <div id="keyFields">
-      <p>The editor talks to Roblox with an Open Cloud API key you create. The key is saved only on this computer (settings.local.json).</p>
-      <ol>
-        <li>Open <b>create.roblox.com → Open Cloud → API Keys → Create API Key</b>.</li>
-        <li>Under Access Permissions add <b>universe</b> (Experience) for Blox Pier with <b>Read</b> and <b>Write</b>.</li>
-        <li>Under Security, add your IP address or 0.0.0.0/0, save, and copy the key.</li>
-      </ol>
-      <label for="apiKey">API key</label>
-      <input type="password" id="apiKey" placeholder="Paste key here (leave blank to keep the saved one)" autocomplete="off">
-      <label for="universeId">Universe ID</label>
-      <input type="text" id="universeId">
-      </div>
-    </div>
-    <div class="actions"><button value="cancel">Cancel</button><button class="primary" value="save" id="saveSettings">Save</button></div>
-  </form>
-</dialog>
 
 <div id="signin" hidden>
   <div class="card">
@@ -340,11 +322,20 @@
           </ul>
         </div>
         <div class="entry">
-          <div class="meta"><b>4. Backend architecture (Cloudflare Worker + Roblox)</b></div>
+          <div class="meta"><b>4. Progression &amp; Robux (<code>FishingConfig</code> &amp; <code>MonetizationConfig</code>)</b></div>
           <ul>
+            <li><b>Leveling &amp; rebirth</b> (Fishing &amp; gear): Strength and fishing-training curves, the Strength line buffer, Fishing milestones every 10 levels, Rebirth perks and the repeatable <b>Paragon</b> goal after Rebirth 6.</li>
+            <li><b>Trophy Bait</b> (Fishing &amp; gear): coin price, rebirth growth, charges and the chance a bite becomes the next Rebirth fish. Players still have to land it.</li>
+            <li><b>Robux (aid-only)</b>: game passes and developer products. They only speed things up or smooth them out; none of them grant coins, levels, XP lumps or rebirths. An ID of <code>0</code> shows <i>Coming soon</i> in the game shop.</li>
+          </ul>
+        </div>
+        <div class="entry">
+          <div class="meta"><b>5. Backend architecture (Cloudflare Worker + Roblox)</b></div>
+          <ul>
+            <li><b>Online only</b>: this website is the one editor. The old local Stats Editor was retired on 2026-12-14; the Roblox API key is the Worker secret <code>ROBLOX_API_KEY</code>.</li>
             <li><b>GitHub Pages</b> serves this editor (<code>docs/index.html</code> + <code>docs/reference.js</code>) and calls the Cloudflare Worker.</li>
             <li><b>Cloudflare Worker</b> checks Firebase Google sign-in + <code>ALLOWED_EMAILS</code>, stores draft edits, ingested defaults, and audit history in D1 (<code>kv</code> &amp; <code>log</code> tables), and talks to Roblox Open Cloud (<code>BloxPierOverrides</code> &amp; <code>BloxPierLiveConfig</code>) using secrets <code>ROBLOX_API_KEY</code> and <code>INGEST_SECRET</code>.</li>
-            <li><b>Studio &amp; live sync</b>: <i>Pull from Roblox</i> pings running servers (and Studio playtests) to sync new code defaults and lets you pull published Roblox overrides; <i>Send to Studio</i> writes the Open Cloud draft (Studio playtests poll it every few seconds); <i>Publish to game</i> pushes live within ~5 min (or immediately via <i>Update live servers now</i>).</li>
+            <li><b>Studio &amp; live sync</b>: <i>Pull from Roblox</i> pings running servers (and Studio playtests) to sync new code defaults and lets you pull published Roblox overrides; <i>Send to Studio</i> writes the Open Cloud draft (Studio playtests poll it every few seconds); <i>Publish to game</i> makes the values live and tells running servers to load them right away.</li>
           </ul>
         </div>
       </div>
@@ -413,7 +404,18 @@ const SECTIONS = {
   ZonesConfig: "Pier zones", TradingCards: "Trading cards", BeltCharms: "Belt charms", SharkConfig: "Breakwater Shark", CatfishConfig: "Mega Catfish boss",
   CartConfig: "Carts & bird thief", QuestConfig: "Quests & daily jobs", TitlesConfig: "Titles & name tags",
   WeatherConfig: "Weather", StormConfig: "Storms", CharacterConfig: "Clothing prices", FishingCastAnimation: "Cast animation",
+  MonetizationConfig: "Robux (aid-only)",
 };
+const ROBUX_NAMES = {
+  StrengthTraining: "2x Strength Training", MasterAngler: "Master Angler", AnglersVIP: "Angler's VIP", AutoTrain: "Auto-Train",
+  ServerBoost: "Server Luck & XP Event", TrophyBaitPack: "Trophy Bait Pack", PotionBundle: "Potion Bundle II", SharkLure: "Shark Lure",
+};
+// "Coming soon" while a pass or product ID is 0 (the game shop shows the same).
+function robuxStatus(mod, p, v) {
+  const isId = (mod === "MonetizationConfig" && /\.Id$/.test(p)) || (mod === "FishingConfig" && p === "TRAINING_GAMEPASS_ID");
+  if (!isId) return null;
+  return Number(v) > 0 ? "On sale" : "Coming soon";
+}
 const ISLAND_NAMES = {
   BloxIsland: "Blox Island", RainforestIsland: "Rainforest Island", skiff_canopy: "Emerald Canopy",
   isle_reef0: "Coral Cay", isle_lantern1: "Mangrove Marsh", isle_wreck2: "Shipwreck Cove",
@@ -518,7 +520,7 @@ function saveLocal() {
   saveTimer = setTimeout(async () => {
     try {
       await api("/api/overrides", { overrides: state.overrides });
-      flash(state.hosted ? "Saved to editor" : "Saved on this computer");
+      flash("Saved to editor");
     } catch (e) { flash(e.message, true); }
   }, 400);
 }
@@ -604,7 +606,8 @@ const families = [
  ["Fishing",["FishingConfig","RodEffectsConfig","FishConfig","FishingCastAnimation","BeltCharms"]],
  ["Travel & locations",["SkiffConfig","MarinaConfig","IslandFogConfig","ZonesConfig","MapConfig","MapRaster","MapRasterSmooth"]],
  ["Events & bosses",["WeatherConfig","StormConfig","SharkConfig","CatfishConfig"]],
- ["Progress & rewards",["TradingCards","QuestConfig","SideQuestConfig","LocalsConfig","CartConfig","CharacterConfig","TitlesConfig","EmoteConfig"]]
+ ["Progress & rewards",["TradingCards","QuestConfig","SideQuestConfig","LocalsConfig","CartConfig","CharacterConfig","TitlesConfig","EmoteConfig"]],
+ ["Robux (aid-only)",["MonetizationConfig"]]
 ];
 let category="";
 function classify(mod,p) {
@@ -612,6 +615,9 @@ function classify(mod,p) {
  if(mod==="FishingConfig"){
   if(/^Reels|^Lines|^Baits/.test(root)) return ({Reels:"Standard rods",Lines:"Line shop",Baits:"Reusable lures"})[root];
   if(/^LineRun|^MINIGAME|^Difficulty/.test(root))return "Reeling & line runs";
+  if(/^TrophyBait|TROPHY_BAIT/.test(root))return "Trophy Bait";
+  if(/^AUTO_TRAIN/.test(root))return "Boosts & passes";
+  if(/^Paragon|^FishingMilestones/.test(root))return "Leveling & rebirth";
   if(/^CAST|^Cast|CHARGE|CAST_|BOBBER/.test(root))return "Casting & floats";
   if(/^Ambient/.test(root))return "Swimming fish";
   if(/^Expedition/.test(root))return "Deep Sea Expedition";
@@ -620,6 +626,7 @@ function classify(mod,p) {
   if(/SEASON|TEMP|Temperature|DAY_NIGHT|COLD|Season|WATER/.test(root))return "Time & water";
   return "Bites, luck & mutations";
  }
+ if(mod==="MonetizationConfig")return root==="GamePasses"?"Game passes":root==="Products"?"Developer products":"Purchase safety";
  if(mod==="RodEffectsConfig"&&(p.startsWith("Astral.")||p==="Packs.starfall.Price"))return "Astral Encounter";
  if(mod==="RodEffectsConfig")return ({Rods:"Rods & abilities",Abilities:"Rods & abilities",Lines:"Lines",LinePerks:"Lines",Packs:"Consumable bait",PackSize:"Consumable bait",LurePerks:"Reusable lures",Unlocks:"Achievements",Limits:"Balance limits"})[root]||human(root);
  if(mod==="FishConfig")return ({Species:"Species",LevelBands:"Fish levels",SectionSpawnWeights:"Area spawns",ExpeditionSpawnWeights:"Expedition spawns"})[root]||"Appearance";
@@ -641,6 +648,18 @@ function describe(mod,p){
  }
  if(mod==="RodEffectsConfig" && /^(Abilities|Rods)\./.test(p))sp.group=human(p.split(".")[1]);
  if(mod==="FishingConfig" && sp.group==="General")sp.group=cat;
+ if(mod==="FishingConfig"){
+  const perk=p.match(/^RebirthPerks\[(\d+)\]\.(\w+)$/);
+  if(perk){sp.group="Rebirth perks";sp.name="Rebirth "+perk[1]+" · "+human(perk[2]);}
+  if(/^Paragon(Perks)?\./.test(p)){sp.group="Paragon";const cyc=p.match(/^Paragon\.FishCycle\[(\d+)\]$/);sp.name=cyc?"Fish cycle #"+cyc[1]:(p.startsWith("ParagonPerks.")?"Perk · ":"")+human(p.split(".").pop());}
+  if(p.startsWith("FishingMilestones."))sp.group="Fishing milestones";
+ }
+ if(mod==="MonetizationConfig"){
+  const id=p.split(".")[1];
+  sp.group=p.includes(".")?(ROBUX_NAMES[id]||human(id)):cat;
+  const last=p.split(".").pop();
+  sp.name=({Id:"Roblox ID",XP:"XP multiplier",Luck:"Luck multiplier",XPMultiplier:"XP multiplier",DurationSeconds:"Length",MaxStackSeconds:"Longest stack",SecondsEach:"Time per potion",DelaySeconds:"Delay",Charges:"Charges",ExtraCartRodSlots:"Extra cart rod slots",MAX_PROCESSED_RECEIPTS:"Receipts remembered per player"})[last]||human(last);
+ }
  if(mod==="FishConfig" && p.startsWith("Species."))sp.group=human(p.split(".")[1]);
  if(mod==="FishConfig" && p.startsWith("LevelBands.")){
    const zone=p.split(".")[1].split("[")[0];
@@ -676,6 +695,26 @@ function defaultIslandPool(zoneId, defaultsObj, rosterObj) {
     const w = fc[zoneWeightKey(zoneId, idx)];
     return { SpeciesId: id, Weight: typeof w === "number" ? w : (entry.weight ?? 10) };
   });
+}
+// ---------- player save helpers ----------
+const PLAYER_LABELS = { ParagonLevel: "Paragon level", "TrophyBait.Charges": "Trophy Bait charges", "TrophyBait.Armed": "Trophy Bait on" };
+function playerFieldLabel(path) {
+  if (path[0] === "ProcessedReceipts" && typeof path[1] === "number") return "Robux receipt #" + (path[1] + 1);
+  return PLAYER_LABELS[path.join(".")] || null;
+}
+function playerSummary(save) {
+  const v = save || {}, n = (x) => Number(x) || 0;
+  const maxRebirths = (state.defaults.FishingConfig && state.defaults.FishingConfig.MAX_REBIRTHS) || 6;
+  const tb = v.TrophyBait || {};
+  return [
+    { label: "Coins", value: n(v.Coins).toLocaleString("en-US") },
+    { label: "Fishing level", value: String(n(v.FishingLevel) || 1) },
+    { label: "Strength level", value: String(n(v.StrengthLevel)) },
+    { label: "Rebirths", value: n(v.Rebirths) + " of " + maxRebirths },
+    { label: "Paragon", value: String(n(v.ParagonLevel)) },
+    { label: "Trophy Bait", value: n(tb.Charges) + " charges, " + (tb.Armed ? "on" : "off") },
+    { label: "Robux purchases", value: (Array.isArray(v.ProcessedReceipts) ? v.ProcessedReceipts.length : 0) + " recorded" },
+  ];
 }
 function formatListSource(info){
  if(info&&info.source==="game")return`Value list from the live game (place v${info.placeVersion}, ${new Date(info.updated).toLocaleString()})`;
@@ -779,6 +818,8 @@ function rowEl({ mod, p, name, help }) {
   const display=v=>{
     const round=n=>Number(n.toFixed(6));
     reading.textContent=help.unit==="fraction"?round(v*100)+"%":help.unit==="×"?v+"×":help.unit==="setting"?"":help.unit;
+    const sale=robuxStatus(mod,p,v);
+    if(sale){reading.textContent=sale;reading.className="reading "+(sale==="On sale"?"onsale":"soon");}
   };
   let input;
   if (typeof d === "boolean") {
@@ -828,7 +869,7 @@ function refreshChrome() {
   else if (sameOverrides(r.published, state.overrides)) { pill.textContent = "Live game is up to date" + (r.publishedVersion ? " (config v" + r.publishedVersion + ")" : ""); pill.className = "pill ok"; }
   else { pill.textContent = "Changes not live yet" + (r.draft && sameOverrides(r.draft, state.overrides) ? " · draft saved for Studio" : ""); pill.className = "pill warn"; }
   const connected = r && r.connected;
-  $("draftBtn").disabled = !connected; $("publishBtn").disabled = !connected; $("refreshBtn").disabled = !connected; $("pullBtn").disabled = !connected || pulling;
+  $("draftBtn").disabled = !connected; $("publishBtn").disabled = !connected; $("pullBtn").disabled = !connected || pulling;
 }
 
 async function checkRoblox() {
@@ -858,14 +899,6 @@ $("resetModule").onclick = () => {
   if (!c || !confirm(`Put all ${c} changed value(s) in "${sectionName(mod)}" back to the code defaults?`)) return;
   delete state.overrides[mod]; saveLocal(); render(); refreshChrome();
 };
-$("settingsBtn").onclick = () => { $("apiKey").value = ""; $("settingsDlg").showModal(); };
-$("settingsDlg").addEventListener("close", async () => {
-  if ($("settingsDlg").returnValue !== "save") return;
-  const body = { universeId: $("universeId").value };
-  if ($("apiKey").value.trim()) body.apiKey = $("apiKey").value.trim();
-  try { await api("/api/settings", body); flash("Settings saved"); } catch (e) { flash(e.message, true); }
-  state.roblox = null; refreshChrome(); checkRoblox();
-});
 $("draftBtn").onclick = async () => {
   $("draftBtn").disabled = true; flash("Sending to Roblox…");
   try { await api("/api/roblox/draft", { overrides: state.overrides }); flash("Draft saved. A running Studio playtest picks it up within a few seconds; players don't see it."); }
@@ -876,7 +909,7 @@ $("publishBtn").onclick = async () => {
   await checkRoblox();
   if (!state.roblox || !state.roblox.connected) return;
   const lines = diffLines();
-  $("publishSummary").textContent = lines.length ? `${lines.length} value(s) will change in the live game. Running servers pick this up within about 5 minutes; no game publish is needed.` : "The live game already has these values. Publishing again changes nothing.";
+  $("publishSummary").textContent = lines.length ? `${lines.length} value(s) will change in the live game. Running servers are told to load them right away; no place publish is needed.` : "The live game already has these values. Publishing again changes nothing.";
   $("publishList").textContent = lines.join("\n") || "(no differences)";
   $("publishList").style.whiteSpace = "pre";
   const other = state.roblox.otherStaged || [];
@@ -884,13 +917,6 @@ $("publishBtn").onclick = async () => {
   $("publishOther").textContent = other.length ? `Someone also staged other config keys on Creator Hub (${other.join(", ")}). Publishing pushes those too.` : "";
   $("publishMsg").value = "";
   $("publishDlg").showModal();
-};
-$("refreshBtn").onclick = async () => {
-  if (!confirm("Tell every running Blox Pier server to load the published values now? Fights already in progress keep their old values.")) return;
-  $("refreshBtn").disabled = true; flash("Sending update to live servers…");
-  try { const r = await api("/api/roblox/refresh-live", {}); flash("Live servers told to load config v" + (r.configVersion || "?") + ". They apply it within a few seconds."); }
-  catch (e) { flash(e.message, true); }
-  $("refreshBtn").disabled = false;
 };
 $("pullBtn").onclick = async () => {
   pulling = true;
@@ -970,7 +996,10 @@ $("publishDlg").addEventListener("close", async () => {
   $("publishBtn").disabled = true; flash("Publishing…");
   try {
     const r = await api("/api/roblox/publish", { overrides: state.overrides, message: $("publishMsg").value.trim() || "Blox Pier Stats Editor update" });
-    flash("Published" + (r.result && r.result.configVersion ? " as config v" + r.result.configVersion : "") + ". Live servers update within a few minutes, or press Update live servers now.");
+    const v = r.result && r.result.configVersion ? " as config v" + r.result.configVersion : "";
+    const live = r.liveUpdate;
+    if (live && live.ok) flash("Published" + v + ". Running servers were told to load it now.");
+    else flash("Published" + v + ", but Roblox didn't pass the update to running servers (" + ((live && live.error) || "no answer") + "). They pick it up within about 5 minutes.", true);
   } catch (e) { flash(e.message, true); }
   checkRoblox();
 });
@@ -1322,6 +1351,7 @@ function renderPlayer() {
   $("playerJson").hidden = !p.found; $("playerSave").hidden = !p.found;
   if (!p.found) { out.insertAdjacentHTML("beforeend", '<div class="empty">This player has no Blox Pier save yet.</div>'); syncPlayerButtons(); return; }
   if (!p.value || typeof p.value !== "object") { out.insertAdjacentHTML("beforeend", '<div class="empty">This save is not a table. Use Edit as JSON.</div>'); syncPlayerButtons(); return; }
+  out.insertAdjacentHTML("beforeend", '<div class="psummary">' + playerSummary(p.value).map((r) => `<div><small>${esc(r.label)}</small><b>${esc(r.value)}</b></div>`).join("") + "</div>");
   const groups = new Map();
   for (const r of leafRows(p.value, [], [])) {
     const g = r.path.length > 1 ? String(r.path[0]) : "General";
@@ -1347,10 +1377,10 @@ function renderPlayer() {
 }
 function playerRow(r) {
   const row = document.createElement("div"); row.className = "prow";
-  const label = pathText(r.path);
+  const label = pathText(r.path), nice = playerFieldLabel(r.path);
   const orig = getAt(player.original, r.path);
   const sync = () => row.classList.toggle("changed", JSON.stringify(getAt(player.value, r.path)) !== JSON.stringify(orig));
-  row.innerHTML = `<div class="k" title="${esc(label)}">${esc(label)}</div>`;
+  row.innerHTML = `<div class="k" title="${esc(label)}">${esc(nice ? nice + " (" + label + ")" : label)}</div>`;
   if (r.empty) { row.insertAdjacentHTML("beforeend", `<small style="color:var(--muted)">empty ${r.kind}</small>`); return row; }
   let input;
   if (typeof r.v === "boolean") {
@@ -1459,10 +1489,6 @@ async function loadEditor() {
     const s = await api("/api/state");
     $("signin").hidden = true;
     state.defaults = s.defaults; state.overrides = s.overrides || {};
-    $("universeId").value = s.universeId;
-    state.hosted = !!s.hosted;
-    $("keyFields").hidden = state.hosted;
-    $("hostedKeyNote").hidden = !state.hosted;
     const info = s.defaultsInfo;
     $("listSource").textContent = formatListSource(info);
     render(); refreshChrome(); checkRoblox();
@@ -1473,7 +1499,7 @@ async function loadEditor() {
 
 (async () => {
   try {
-    if (!(await setupAuth())) loadEditor(); // no sign-in configured: local-only mode
+    if (!(await setupAuth())) loadEditor(); // the Worker always requires sign-in; this only runs if it ever reports none
   } catch (e) {
     showSignIn("Could not start sign-in: " + (e.message || e));
   }

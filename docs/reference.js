@@ -388,9 +388,65 @@ IsPerfect Gives this cast grade the perfect-cast reward.
 UnlockedByDefault Makes the zone available without first earning a checkpoint unlock.
 ShowWorldLabel Displays this point's label on the world map.
 `);
+
+// Progression overhaul + aid-only Robux settings (Studio draft v685, 2026-12-14).
+// Robux can only speed things up or smooth them out: these values never grant coins, levels, XP lumps or rebirths.
+const OVERHAUL_HELP = {
+ "FishingConfig STRENGTH_LEVEL_XP_KNEE_LEVEL":["level","Strength level where training XP stops growing at the early rate (+3% per level) and switches to the slower late rate. 1.45× at Lv 15."],
+ "FishingConfig STRENGTH_LEVEL_XP_LATE_BONUS_PER_LEVEL":["fraction","Extra strength-training XP per Strength level above the knee level. 0.012 gives about 1.87× at Lv 50 and 2.23× at Lv 80."],
+ "FishingConfig STRENGTH_LEVEL_XP_MAX_LEVEL":["level","Strength level where the training XP multiplier stops growing."],
+ "FishingConfig STRENGTH_LINE_BUFFER_CAP":["fraction","Largest share of line lost during a line run that high Strength absorbs. 0.25 means a quarter of the loss at most."],
+ "FishingConfig STRENGTH_LINE_BUFFER_HALF_LEVEL":["level","Strength level that gives half of the largest line buffer (12.5% at Lv 40 with a 25% cap)."],
+ "FishingConfig FISHING_TRAINING_XP_LATE_BONUS_PER_LEVEL":["fraction","Extra fishing-training multiplier per Fishing level past Lv 51, where the old curve stopped. 1.50× at Lv 51, about 1.65× at Lv 80."],
+ "FishingConfig FISHING_TRAINING_XP_LATE_MAX_LEVELS":["level","How many Fishing levels past Lv 51 keep adding the late bonus."],
+ "FishingConfig POTION_PRICE_REBIRTH_GROWTH":["×","Potion prices multiply by this for each rebirth. 2 doubles them: the Strength potion costs 250 at Rebirth 0 and 16,000 at Rebirth 6."],
+ "FishingConfig AUTO_TRAIN_TAPS_PER_SECOND":["taps/s","Tap rate the Auto-Train game pass counts as at the gym. Players who tap faster still get their own faster rate."],
+ "FishingConfig TROPHY_BAIT_MAX_CHARGES":["count","Copy of Trophy Bait › Max charges made when the game starts. The game reads Max charges, so change that value instead; this one has no effect."],
+ "FishingConfig TrophyBait.BasePrice":["coins","Coin price of one Trophy Bait pack at Rebirth 0."],
+ "FishingConfig TrophyBait.RebirthGrowth":["×","Trophy Bait price multiplier per rebirth. 1.9 makes a pack about 117,600 coins at Rebirth 6."],
+ "FishingConfig TrophyBait.ChargesPerPack":["count","Charges in one Trophy Bait pack bought with coins."],
+ "FishingConfig TrophyBait.MaxCharges":["count","Most Trophy Bait charges a player can hold from coin packs."],
+ "FishingConfig TrophyBait.SpeciesChance":["fraction","Chance that a blind bite in water where the target lives becomes the next Rebirth (or Paragon) fish at its required weight. Each such bite uses a charge. The player still has to land the fish."],
+ "FishingConfig Paragon.BaseCoins":["coins","Coins surrendered for Paragon 1, the repeatable goal after Rebirth 6. Each Paragon after that costs Coin growth times more."],
+ "FishingConfig Paragon.CoinGrowth":["×","Multiplier on the Paragon coin cost for each Paragon level (1.15 = 15% more each time)."],
+ "FishingConfig Paragon.BaseFishingLevel":["level","Fishing level that Paragon requirements start from. Each Paragon level adds Fishing level per Paragon, so Paragon 1 needs Lv 102."],
+ "FishingConfig Paragon.FishingLevelPerParagon":["level","Extra Fishing levels required for each Paragon level."],
+ "FishingConfig Paragon.RequiredStrengthLevel":["level","Strength level needed for every Paragon."],
+ "FishingConfig ParagonPerks.CoinsPer":["fraction","Permanent coin bonus per Paragon level (0.02 = +2%)."],
+ "FishingConfig ParagonPerks.XPPer":["fraction","Permanent Fishing XP bonus per Paragon level (0.02 = +2%)."],
+ "FishingConfig ParagonPerks.LuckPer":["fraction","Permanent luck bonus per Paragon level (0.01 = +1%)."],
+ "FishingConfig ParagonPerks.MaxLevels":["level","How many Paragon levels count toward the perks. Players can keep going past it without more bonus."],
+ "FishingConfig FishingMilestones.Every":["level","Fishing levels between milestone bonuses. 10 gives a milestone at Lv 10, 20, 30 and so on."],
+ "FishingConfig FishingMilestones.MaxMilestones":["count","Most milestones that count. 15 milestones every 10 levels stops at Lv 150."],
+ "FishingConfig FishingMilestones.LuckPerMilestone":["fraction","Luck added for each milestone reached (0.015 = +1.5%)."],
+ "FishingConfig FishingMilestones.XPPerMilestone":["fraction","Fishing XP bonus added for each milestone reached (0.01 = +1%)."],
+ "MonetizationConfig MAX_PROCESSED_RECEIPTS":["count","How many recent Robux purchase IDs each player's save remembers, so a purchase Roblox sends again isn't granted twice. Very low values (0 to 5) can let the same purchase pay out again. 100 is safe."],
+ "MonetizationConfig GamePasses.MasterAngler.XPMultiplier":["×","Fishing XP multiplier for Master Angler owners (2 = double). Stacks with potions and events."],
+ "MonetizationConfig GamePasses.AnglersVIP.ExtraCartRodSlots":["count","Extra fishing-cart rod slots for Angler's VIP owners. VIP also allows shopping and selling from anywhere before Rebirth 2."],
+ "MonetizationConfig Products.ServerBoost.DurationSeconds":["seconds","How long one Server Luck & XP Event lasts for everyone in the server (900 = 15 minutes). Buying again adds time."],
+ "MonetizationConfig Products.ServerBoost.Luck":["×","Luck multiplier for everyone in the server during the event."],
+ "MonetizationConfig Products.ServerBoost.XP":["×","Fishing XP multiplier for everyone in the server during the event."],
+ "MonetizationConfig Products.ServerBoost.MaxStackSeconds":["seconds","Most event time that can be stacked by buying again (3600 = 1 hour)."],
+ "MonetizationConfig Products.TrophyBaitPack.Charges":["count","Trophy Bait charges one Robux pack adds. A save holds at most 999."],
+ "MonetizationConfig Products.PotionBundle.SecondsEach":["seconds","Time added to each of the three potions (Strength, XP and Luck) per bundle (1200 = 20 minutes). Capped by the potion stack limit."],
+ "MonetizationConfig Products.SharkLure.DelaySeconds":["seconds","Seconds until the Breakwater Shark appears after a Shark Lure. If a shark fight is on, the lure waits until it ends."],
+};
+function overhaulHelp(mod,p,k){
+ const exact=OVERHAUL_HELP[mod+" "+p];
+ if(exact)return exact;
+ if(mod==="MonetizationConfig"&&k==="Id")return ["Roblox ID",(p.startsWith("GamePasses")?"Game pass":"Developer product")+" ID from Creator Hub. 0 means it isn't for sale and the shop shows Coming soon. Put the real ID here, then Publish to game, to start selling it."];
+ if(mod==="FishingConfig"&&/^RebirthPerks\[\d+\]\./.test(p)){
+  const what={Coins:"coin sale bonus",XP:"Fishing XP bonus",Luck:"luck bonus"}[k]||"bonus";
+  return ["fraction","Permanent "+what+" this rebirth adds (0.03 = +3%). Every rebirth reached adds its own, so Rebirth 6 totals about +25% coins, +22% XP and +18% luck."];
+ }
+ if(mod==="FishingConfig"&&/^Paragon\.FishCycle\[/.test(p))return ["rebirth #","Which Rebirth fish requirement (1 to 6) each Paragon level asks for, repeating in this order. 6 is the Rebirth 6 fish (Wahoo 35 lb+)."];
+ return null;
+}
 function lookup(mod,p,tip) {
  const k=p.split(".").pop(), match=(unit,text)=>({unit,text});
  if(tip) return match(({TargetSpeedDeg:"°/s",TargetArcWidthDeg:"°",AccelerationDeg:"°/s²",MinTurnInterval:"seconds",MaxTurnInterval:"seconds"})[k]||(fields[k]&&fields[k].unit)||"setting",tip);
+ const overhaul=overhaulHelp(mod,p,k);
+ if(overhaul)return match(overhaul[0],overhaul[1]);
  if(mod==="FishingConfig"&&p==="LevelScaling.Enabled")return match("switch","Scales fight difficulty from (FishLevel - FishingLevel) and boosts catch coins/XP with FishLevel.");
  if(mod==="IslandFogConfig"&&(k==="X"||k==="Z"))return match("studs","World "+k+" coordinate of this island's fog and render circle center. Updates live in-game.");
  if(mod==="CharacterConfig")return match("coins","Purchase price for this wardrobe item. Zero makes it free.");
