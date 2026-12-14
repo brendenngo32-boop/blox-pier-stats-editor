@@ -285,7 +285,7 @@ test("fish-models.json and Islands drag-and-drop view with 3D previews are wired
   assert.ok(fm.models.astral_oarfish && fm.species.astral_oarfish);
   for (const [id, sp] of Object.entries(fm.species)) {
     if (sp.modelId) {
-      assert.ok(Array.isArray(fm.models[sp.modelId]) && fm.models[sp.modelId].length > 0, `Missing model parts for ${id} -> ${sp.modelId}`);
+      assert.ok(fm.meshes?.[sp.modelId]?.vertices?.length || Array.isArray(fm.models[sp.modelId]) && fm.models[sp.modelId].length > 0, `Missing model parts for ${id} -> ${sp.modelId}`);
     }
   }
 
@@ -362,4 +362,44 @@ test("Astral Encounter groups the single bait price, hook rules and allowed wate
     assert.equal(field.cat, "Astral Encounter", k);
     assert.match(field.help.text, /astral|starfall|oarfish/i, k);
   }
+});
+
+test("Zones lists the nine catchable squid with game weights and rotatable meshes", () => {
+  const { defaultIslandPool } = loadIndexHelpers();
+  const fm = JSON.parse(fs.readFileSync(path.join(rootDir, "docs/fish-models.json")));
+  for (const [zone, kind, weight] of [
+    ["hut_dock","bay",13], ["shallow_pier","longfin",8], ["skiff_reef","reef",9],
+    ["southeast_jetties","arrow",4], ["skiff_lantern","firefly",4], ["skiff_bluewater","humboldt",3],
+    ["expedition","glass",2], ["expedition","giant",0.35], ["isle_lantern5","celestial",0.45],
+  ]) {
+    const id = kind + "_squid";
+    const rows = defaultIslandPool(zone, defaults).filter(e => e.SpeciesId === id);
+    assert.equal(rows.length, 1, id);
+    assert.equal(rows[0].Weight, weight);
+    const mesh = fm.meshes[fm.species[id].modelId];
+    assert.ok(mesh.vertices.length > 100 && Object.keys(mesh.facesByColor).length >= 5);
+    for (const face of Object.values(mesh.facesByColor).flat()) assert.ok(face.every(i => mesh.vertices[i]));
+  }
+  assert.ok(!fm.species.colossal_squid);
+  assert.match(htmlSource, /\["expedition", "Deep Sea Expedition/);
+});
+
+test("Expedition edits stay in the correct numeric slot and reset without changing other waters", () => {
+  const { defaultIslandPool } = loadIndexHelpers();
+  const state = { defaults, overrides: { FishConfig: { "SectionSpawnWeights.hut_dock[1].Weight": 22 } } };
+  const code = htmlSource.slice(htmlSource.indexOf("function getIslandPool("), htmlSource.indexOf("async function loadZonesView("));
+  const keys = htmlSource.slice(htmlSource.indexOf("function zoneWeightKey("), htmlSource.indexOf("function defaultIslandPool("));
+  const noop = () => {};
+  const [get, set] = vm.runInNewContext(keys + code + "\n[getIslandPool,setIslandPool]", {
+    state, defaultIslandPool, saveLocal:noop, refreshChrome:noop, renderZonesView:noop
+  });
+  const original = get("expedition");
+  const changed = get("expedition");
+  changed.find(e => e.SpeciesId === "giant_squid").Weight = 0.7;
+  set("expedition", changed);
+  assert.equal(state.overrides.FishConfig["ExpeditionSpawnWeights[11].Weight"], 0.7);
+  set("expedition", changed.slice(1));
+  assert.equal(get("expedition").length, 11);
+  set("expedition", original);
+  assert.deepEqual(state.overrides.FishConfig, { "SectionSpawnWeights.hut_dock[1].Weight": 22 });
 });

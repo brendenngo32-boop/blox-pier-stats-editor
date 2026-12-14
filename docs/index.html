@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blox Pier Stats Editor</title>
 <script src="config.js"></script>
-<script src="reference.js"></script>
+<script src="reference.js?v=3"></script>
 <style>
   :root {
     --navy: #163a5f; --navy-2: #1f4b78; --teal: #1f8a8a; --teal-soft: #d8efec;
@@ -658,19 +658,23 @@ function describe(mod,p){
  if(mod==="FishConfig"&&slot){
   const zone=slot[1]||"expedition", fish=spawnRoster[zone]?.[Number(slot[2])-1];
   sp.group="Spawn weights › "+(ISLAND_NAMES[zone]||human(zone));
-  sp.name="Slot "+slot[2]+(fish?" · "+human(fish):"")+" · Weight";
+  sp.name="Slot "+slot[2]+(fish?" · "+human(fish.id || fish):"")+" · Weight";
  }
  const help=reference(mod,p,infoFor(INFO,mod,p)) || {unit:"setting",text:"New setting from the game. Check the source path before changing its default."};
  if(slot) return {...sp,cat,help:{...help,text:help.text+" Fish names follow the December 12 Studio snapshot. Verify the slot if the roster changed."}};
  return {...sp,cat,help};
+}
+function zoneWeightKey(zoneId, idx) {
+  const prefix = zoneId === "expedition" ? "ExpeditionSpawnWeights" : "SectionSpawnWeights." + zoneId;
+  return prefix + "[" + (idx + 1) + "].Weight";
 }
 function defaultIslandPool(zoneId, defaultsObj, rosterObj) {
   const roster = (rosterObj || (typeof spawnRoster !== "undefined" ? spawnRoster : {}))[zoneId] || [];
   const fc = (defaultsObj && defaultsObj.FishConfig) || {};
   return roster.map((entry, idx) => {
     const id = typeof entry === "string" ? entry : entry.id;
-    const w = fc[`SectionSpawnWeights.${zoneId}[${idx + 1}].Weight`];
-    return { SpeciesId: id, Weight: typeof w === "number" ? w : 10 };
+    const w = fc[zoneWeightKey(zoneId, idx)];
+    return { SpeciesId: id, Weight: typeof w === "number" ? w : (entry.weight ?? 10) };
   });
 }
 function formatListSource(info){
@@ -1016,6 +1020,7 @@ const ZONE_GROUPS = [
     ["skiff_kelp", "Kelp Buoy (Lv 12–15)"],
     ["skiff_bluewater", "Bluewater Bank Buoy (Lv 16–19)"],
   ]],
+  ["Expeditions", [["expedition", "Deep Sea Expedition"]]],
   ["Open Ocean", [
     ["home", "Home Waters (Lv 1–4)"],
     ["ocean_coast", "Coastal Waters (Lv 2–5)"],
@@ -1138,18 +1143,30 @@ function getIslandPool(zoneId) {
   const key = "SectionSpawnWeights." + zoneId;
   const ov = state.overrides.FishConfig && state.overrides.FishConfig[key];
   if (Array.isArray(ov)) return ov.map((e) => ({ SpeciesId: e.SpeciesId, Weight: e.Weight }));
-  return defaultIslandPool(zoneId, state.defaults);
+  return defaultIslandPool(zoneId, state.defaults).map((entry, i) => ({
+    ...entry, Weight: state.overrides.FishConfig?.[zoneWeightKey(zoneId, i)] ?? entry.Weight
+  }));
 }
 function setIslandPool(zoneId, pool) {
   const key = "SectionSpawnWeights." + zoneId;
   const def = defaultIslandPool(zoneId, state.defaults);
   const fc = (state.overrides.FishConfig = state.overrides.FishConfig || {});
-  // Clear per-slot scalar weights when managing full pool list so overrides stay unified.
-  for (const k of Object.keys(fc)) {
-    if (k.startsWith(key + "[")) delete fc[k];
+  if (zoneId === "expedition") {
+    // Expedition species are fixed in Studio. The backend accepts numeric slot weights only.
+    if (pool.length !== def.length || pool.some((e,i) => e.SpeciesId !== def[i].SpeciesId)) return;
+    pool.forEach((e,i) => {
+      const slot = zoneWeightKey(zoneId, i);
+      if (e.Weight === def[i].Weight) delete fc[slot];
+      else fc[slot] = e.Weight;
+    });
+  } else {
+    // Clear per-slot scalar weights when managing full pool list so overrides stay unified.
+    for (const k of Object.keys(fc)) {
+      if (k.startsWith(key + "[")) delete fc[k];
+    }
+    if (JSON.stringify(pool) === JSON.stringify(def)) delete fc[key];
+    else fc[key] = pool;
   }
-  if (JSON.stringify(pool) === JSON.stringify(def)) delete fc[key];
-  else fc[key] = pool;
   if (!Object.keys(fc).length) delete state.overrides.FishConfig;
   saveLocal();
   refreshChrome();
@@ -1166,7 +1183,7 @@ async function loadZonesView() {
     $("zoneResetBtn").onclick = () => setIslandPool($("zoneSelect").value, defaultIslandPool($("zoneSelect").value, state.defaults));
   }
   if (!fishAssets) {
-    try { fishAssets = await fetch("fish-models.json?v=2").then((r) => r.json()); }
+    try { fishAssets = await fetch("fish-models.json?v=3").then((r) => r.json()); }
     catch { fishAssets = { models: {}, species: {} }; }
   }
   renderZonesView();
@@ -1174,9 +1191,10 @@ async function loadZonesView() {
 function renderZonesView() {
   const zoneId = $("zoneSelect").value || ZONE_GROUPS[0][1][0][0];
   const pool = getIslandPool(zoneId);
+  const fixed = zoneId === "expedition";
   const inPool = new Set(pool.map((e) => e.SpeciesId));
   const totalW = pool.reduce((s, e) => s + (Number(e.Weight) || 0), 0);
-  $("zonePoolCount").textContent = pool.length + " species";
+  $("zonePoolCount").textContent = pool.length + (fixed ? " species · weights only" : " species");
 
   const poolBox = $("zonePoolList");
   poolBox.replaceChildren();
@@ -1184,16 +1202,16 @@ function renderZonesView() {
     const sp = (fishAssets && fishAssets.species[entry.SpeciesId]) || { name: human(entry.SpeciesId), rarity: "Common", minLb: 0, maxLb: 0 };
     const card = document.createElement("div");
     card.className = "fish-card";
-    card.draggable = true;
+    card.draggable = !fixed;
     card.ondragstart = (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ from: "pool", speciesId: entry.SpeciesId }));
     const cvs = document.createElement("canvas");
     cvs.className = "fish3d"; cvs.width = 68; cvs.height = 50;
     const pct = totalW > 0 ? ((entry.Weight / totalW) * 100).toFixed(1) : "0.0";
-    card.innerHTML = `<div class="meta"><b>${esc(sp.name)}</b><small><span class="rarity-tag">${esc(sp.rarity)}</span>${pct}% chance · ${sp.minLb}–${sp.maxLb} lb</small></div>`;
+    card.innerHTML = `<div class="meta"><b>${esc(sp.name)}</b><small><span class="rarity-tag">${esc(sp.rarity)}</span>${pct}% base share · ${sp.minLb}–${sp.maxLb} lb</small></div>`;
     card.prepend(cvs);
     const wInput = document.createElement("input");
     wInput.type = "number"; wInput.min = "0"; wInput.step = "any"; wInput.value = entry.Weight;
-    wInput.title = "Spawn weight";
+    wInput.title = entry.SpeciesId.endsWith("_squid") ? "Base weight × 0.55 by day or × 2 at night, before luck" : "Spawn weight";
     wInput.onchange = () => {
       const v = Number(wInput.value);
       if (!Number.isFinite(v) || v < 0) { wInput.value = entry.Weight; return; }
@@ -1202,7 +1220,7 @@ function renderZonesView() {
     };
     const rmBtn = document.createElement("button");
     rmBtn.textContent = "Remove";
-    rmBtn.disabled = pool.length <= 1;
+    rmBtn.disabled = fixed || pool.length <= 1;
     rmBtn.onclick = () => {
       if (pool.length <= 1) return;
       setIslandPool(zoneId, pool.filter((_, i) => i !== idx));
@@ -1225,7 +1243,7 @@ function renderZonesView() {
     const exists = inPool.has(sp.id);
     const card = document.createElement("div");
     card.className = "fish-card" + (exists ? " in-pool" : "");
-    card.draggable = !exists;
+    card.draggable = !fixed && !exists;
     if (!exists) card.ondragstart = (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ from: "catalog", speciesId: sp.id }));
     const cvs = document.createElement("canvas");
     cvs.className = "fish3d"; cvs.width = 68; cvs.height = 50;
@@ -1234,7 +1252,7 @@ function renderZonesView() {
     const addBtn = document.createElement("button");
     addBtn.className = exists ? "" : "primary";
     addBtn.textContent = exists ? "In zone" : "+ Add";
-    addBtn.disabled = exists;
+    addBtn.disabled = fixed || exists;
     addBtn.onclick = () => {
       if (exists) return;
       setIslandPool(zoneId, [...pool, { SpeciesId: sp.id, Weight: 15 }]);

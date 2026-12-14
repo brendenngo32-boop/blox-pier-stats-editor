@@ -480,7 +480,9 @@ const spawnRoster = {
     "wahoo",
     "yellowfin_tuna",
     "sailfish",
-    "blue_marlin"
+    "blue_marlin",
+    {"id":"glass_squid","weight":2},
+    {"id":"giant_squid","weight":0.35}
   ],
   "home": [
     "whiting",
@@ -492,7 +494,8 @@ const spawnRoster = {
   "hut_dock": [
     "atlantic_croaker",
     "pinfish",
-    "spotted_seatrout"
+    "spotted_seatrout",
+    {"id":"bay_squid","weight":13}
   ],
   "isle_lantern1": [
     "striped_mullet",
@@ -509,7 +512,8 @@ const spawnRoster = {
     "almaco_jack",
     "blackfin_tuna",
     "sailfish",
-    "astral_oarfish"
+    "astral_oarfish",
+    {"id":"celestial_squid","weight":0.45}
   ],
   "isle_reef0": [
     "sergeant_major",
@@ -593,13 +597,15 @@ const spawnRoster = {
     "pigfish",
     "florida_pompano",
     "black_drum",
-    "redfish"
+    "redfish",
+    {"id":"longfin_squid","weight":8}
   ],
   "skiff_bluewater": [
     "mahi_mahi",
     "wahoo",
     "yellowfin_tuna",
-    "almaco_jack"
+    "almaco_jack",
+    {"id":"humboldt_squid","weight":3}
   ],
   "skiff_canopy": [
     "piranha",
@@ -624,13 +630,15 @@ const spawnRoster = {
     "striped_mullet",
     "spotted_seatrout",
     "snook",
-    "bonefish"
+    "bonefish",
+    {"id":"firefly_squid","weight":4}
   ],
   "skiff_reef": [
     "pinfish",
     "blue_runner",
     "florida_pompano",
-    "sergeant_major"
+    "sergeant_major",
+    {"id":"reef_squid","weight":9}
   ],
   "skiff_wreck": [
     "gray_triggerfish",
@@ -642,6 +650,7 @@ const spawnRoster = {
     "sheepshead",
     "black_drum",
     "mangrove_snapper",
-    "snook"
+    "snook",
+    {"id":"arrow_squid","weight":4}
   ]
 };
