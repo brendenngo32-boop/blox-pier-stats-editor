@@ -402,7 +402,7 @@ const SECTIONS = {
   FishingConfig: "Fishing & gear", FishConfig: "Fish species & spawns", SkiffConfig: "Tide Runner skiff",
   MarinaConfig: "Skiff fleet & upgrades", IslandFogConfig: "Island render & fog",
   ZonesConfig: "Pier zones", TradingCards: "Trading cards", BeltCharms: "Belt charms", SharkConfig: "Breakwater Shark", CatfishConfig: "Mega Catfish boss",
-  CartConfig: "Carts & bird thief", QuestConfig: "Quests & daily jobs", TitlesConfig: "Titles & name tags",
+  FishFarmConfig: "Fish Farm", CartConfig: "Carts & bird thief", QuestConfig: "Quests & daily jobs", TitlesConfig: "Titles & name tags",
   WeatherConfig: "Weather", StormConfig: "Storms", CharacterConfig: "Clothing prices", FishingCastAnimation: "Cast animation",
   MonetizationConfig: "Robux (aid-only)",
 };
@@ -606,11 +606,12 @@ const families = [
  ["Fishing",["FishingConfig","RodEffectsConfig","FishConfig","FishingCastAnimation","BeltCharms"]],
  ["Travel & locations",["SkiffConfig","MarinaConfig","IslandFogConfig","ZonesConfig","MapConfig","MapRaster","MapRasterSmooth"]],
  ["Events & bosses",["WeatherConfig","StormConfig","SharkConfig","CatfishConfig"]],
- ["Progress & rewards",["TradingCards","QuestConfig","SideQuestConfig","LocalsConfig","CartConfig","CharacterConfig","TitlesConfig","EmoteConfig"]],
+ ["Progress & rewards",["FishFarmConfig","TradingCards","QuestConfig","SideQuestConfig","LocalsConfig","CartConfig","CharacterConfig","TitlesConfig","EmoteConfig"]],
  ["Robux (aid-only)",["MonetizationConfig"]]
 ];
 let category="";
 function classify(mod,p) {
+ if(mod==="FishFarmConfig")return p.startsWith("Pond")?"Pond upgrades":p.startsWith("Slot")?"Slot purchases":"Farm income & bank";
  const root=p.split(/[.[]/)[0];
  if(mod==="FishingConfig"){
   if(/^Reels|^Lines|^Baits/.test(root)) return ({Reels:"Standard rods",Lines:"Line shop",Baits:"Reusable lures"})[root];
@@ -638,6 +639,15 @@ function classify(mod,p) {
 }
 function describe(mod,p){
  const sp=splitPath(p), cat=classify(mod,p);
+ if(mod==="FishFarmConfig"){
+  const match=p.match(/^(PondCapacities|PondPrices|SlotUnlockCosts)\[(\d+)\]$/);
+  if(match){
+   const i=Number(match[2]), slots=match[1]==="SlotUnlockCosts", limit=match[1]==="PondCapacities";
+   const pond=["","Dockside Tub","Harbor Pond","Koi Garden","Coral Lagoon","Crystal Springs","Astral Sanctuary"][i];
+   const text=slots?(i<=2?"The first two slots are free.":"Cost to unlock this slot after the previous one. A larger pond increases capacity only."):limit?"Maximum slots for this pond. Use increasing whole numbers from 2 through 25. Invalid sequences fall back to defaults.":i===1?"The starter pond is free.":"Purchase after unlocking every slot in the previous pond."+(i===6?" Requires one rebirth.":"");
+   return {group:cat,name:slots?"Slot "+i:pond+(limit?" · Capacity":" · Price"),cat,help:{unit:limit?"slots":"coins",text}};
+  }
+ }
  if(cat==="Astral Encounter"){
   sp.group="Starfall Essence";
   if(p.startsWith("Astral.Locations.")){

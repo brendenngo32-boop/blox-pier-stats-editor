@@ -512,3 +512,13 @@ test("online only: local Stats Editor retired, one publish button, no Settings d
   const ignore = fs.readFileSync(path.join(rootDir, ".gitignore"), "utf8");
   assert.match(ignore, /settings\.local\.json/);
 });
+test("Fish Farm lists paid slots separately from pond limits and prices", () => {
+ const {describe}=loadIndexHelpers();
+ const f=defaults.FishFarmConfig;
+ assert.ok(f,"Missing Fish Farm");
+ assert.deepEqual([1,2,3,4,5,6].map(i=>f[`PondCapacities[${i}]`]),[6,9,12,16,20,25]);
+ assert.equal(f["PondPrices[6]"],5000000);
+ for(let i=3;i<=25;i++) assert.ok(f[`SlotUnlockCosts[${i}]`]>0);
+ assert.match(describe("FishFarmConfig","PondPrices[6]").help.text,/rebirth/i);
+ assert.match(describe("FishFarmConfig","SlotUnlockCosts[7]").name,/7/);
+});
