@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Blox Pier — 3D Fish Model Inspector (128)</title>
+<style>
+  :root {
+    --bg: #0d1a26;
+    --panel: #132536;
+    --panel2: #193147;
+    --border: #274764;
+    --text: #f4ebd8;
+    --muted: #8ea7be;
+    --gold: #f6c768;
+    --danger: #ff6b6b;
+    --ok: #6ef08e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden; }
+  #sidebar { width: 320px; min-width: 280px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+  .head { padding: 14px 14px 10px; border-bottom: 1px solid var(--border); }
+  .head h1 { font-size: 16px; font-weight: 700; color: var(--gold); letter-spacing: 0.3px; }
+  .head .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .search-wrap { padding: 10px 14px 8px; }
+  #search { width: 100%; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; outline: none; }
+  #search:focus { border-color: var(--gold); }
+  .filters { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 14px 10px; border-bottom: 1px solid var(--border); }
+  .pill { font-size: 11px; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel2); color: var(--muted); cursor: pointer; user-select: none; }
+  .pill.active { background: var(--gold); color: #111b24; border-color: var(--gold); font-weight: 700; }
+  #list { flex: 1; overflow-y: auto; padding: 6px 8px; }
+  .item { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 7px; cursor: pointer; font-size: 13px; margin-bottom: 2px; border: 1px solid transparent; }
+  .item:hover { background: var(--panel2); }
+  .item.active { background: #1e3b55; border-color: var(--gold); }
+  .item .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 700; margin-left: 6px; flex-shrink: 0; }
+  .t-Common { background: #36414d; color: #eae5d9; }
+  .t-Uncommon { background: #1f4733; color: #95e0af; }
+  .t-Rare { background: #1b3f5e; color: #84c9fa; }
+  .t-Epic { background: #3c265c; color: #cca4fa; }
+  .t-Legendary { background: #523b15; color: #f6c768; }
+  .t-Mythic { background: #592045; color: #fa94cc; }
+  .t-Unknown { background: #2c353d; color: #9aa5b1; }
+  .flag-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-right: 7px; flex-shrink: 0; }
+  .foot { padding: 10px 14px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+  .btn { flex: 1; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn:hover { border-color: var(--gold); }
+  .btn.primary { background: var(--gold); color: #111b24; border-color: var(--gold); }
+  .btn.danger { background: #5c2128; border-color: var(--danger); color: #ffd4d4; }
+  #main { flex: 1; position: relative; display: flex; flex-direction: column; }
+  #canvas-wrap { flex: 1; position: relative; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #hud-top { position: absolute; top: 14px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; gap: 12px; }
+  .card { pointer-events: auto; background: rgba(19, 37, 54, 0.88); backdrop-filter: blur(8px); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  #fish-title { font-size: 20px; font-weight: 800; color: var(--text); }
+  #fish-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 6px; max-width: 440px; justify-content: flex-end; }
+  .ctrl-btn { padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .ctrl-btn.on { background: var(--gold); color: #111b24; border-color: var(--gold); }
+  #hud-bottom { position: absolute; bottom: 14px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; pointer-events: none; }
+  #defect-box { pointer-events: auto; display: flex; align-items: center; gap: 8px; flex: 1; max-width: 640px; }
+  #note { flex: 1; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; }
+  #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(13, 26, 38, 0.92); font-size: 16px; font-weight: 700; color: var(--gold); z-index: 20; }
+  .hint { font-size: 11px; color: var(--muted); }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="head">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h1>Blox Pier Fish Inspector</h1>
+        <a href="../" style="color:#8fd8d0;font-size:11px;text-decoration:none;border:1px solid var(--border);padding:3px 7px;border-radius:6px;">← Stats Editor</a>
+      </div>
+      <div class="sub" id="count-sub">Loading 128 models…</div>
+    </div>
+    <div class="search-wrap">
+      <input id="search" type="text" placeholder="Search fish (e.g. oarfish, shark)..." />
+    </div>
+    <div class="filters" id="filters"></div>
+    <div id="list"></div>
+    <div class="foot">
+      <button class="btn primary" id="copy-flagged">Copy Flagged (0)</button>
+      <button class="btn" id="clear-flags">Clear</button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div id="canvas-wrap">
+      <div id="loading">Loading 128 3D fish models (11 MB)…</div>
+      <div id="hud-top">
+        <div class="card">
+          <div id="fish-title">—</div>
+          <div id="fish-meta">Select a fish on the left · ↑/↓ keys to step</div>
+        </div>
+        <div class="card controls">
+          <button class="ctrl-btn" data-view="threequarter">3/4 View</button>
+          <button class="ctrl-btn" data-view="side">Side</button>
+          <button class="ctrl-btn" data-view="front">Front</button>
+          <button class="ctrl-btn" data-view="top">Top</button>
+          <button class="ctrl-btn" id="btn-wire">Wireframe</button>
+          <button class="ctrl-btn on" id="btn-spin">Auto-Spin</button>
+          <button class="ctrl-btn on" id="btn-grid">Grid</button>
+        </div>
+      </div>
+      <div id="hud-bottom">
+        <div class="card" id="defect-box">
+          <button class="btn" id="btn-flag" style="flex:0 0 auto;min-width:120px;">Flag Needs Fix</button>
+          <input id="note" type="text" placeholder="Optional note (e.g., floating eye, inverted wedge, missing fin)..." />
+        </div>
+        <div class="card hint">Drag: Orbit · Scroll: Zoom · Right-Drag: Pan · ↑/↓: Prev/Next</div>
+      </div>
+    </div>
+  </main>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const META = {
+  pinfish:["Common",8], pigfish:["Common",10], whiting:["Common",12], bay_squid:["Common",13],
+  capelin:["Common",14], lanternfish:["Common",14], silver_hatchetfish:["Common",14], mudskipper:["Common",15],
+  ocellaris_clownfish:["Common",15], yellow_tang:["Common",15], arctic_cod:["Common",16], blue_tang:["Common",16],
+  french_grunt:["Common",16], pacific_herring:["Common",16], porkfish:["Common",16], sergeant_major:["Common",16],
+  shorthorn_sculpin:["Common",16], soldierfish:["Common",16], bigeye:["Common",17], red_lionfish:["Common",17],
+  atlantic_croaker:["Common",18], black_sea_bass:["Common",19], atlantic_spadefish:["Common",20], starry_flounder:["Common",20],
+  pollock:["Common",21], ladyfish:["Common",22], blue_runner:["Common",25], piranha:["Common",34],
+  bluefish:["Common",45], vermilion_snapper:["Common",65], large_bluefish:["Common",90],
+  striped_mullet:["Uncommon",25], longfin_squid:["Uncommon",27], black_drum:["Uncommon",30], firefish_goby:["Uncommon",30],
+  flame_angelfish:["Uncommon",31], flame_hawkfish:["Uncommon",31], comet:["Uncommon",32], four_eyed_fish:["Uncommon",33],
+  moorish_idol:["Uncommon",33], archerfish:["Uncommon",34], florida_pompano:["Uncommon",35], reef_squid:["Uncommon",36],
+  queen_angelfish:["Uncommon",37], scorpionfish:["Uncommon",37], stoplight_parrotfish:["Uncommon",37], mangrove_snapper:["Uncommon",38],
+  starry_moray:["Uncommon",39], lumpfish:["Uncommon",43], arctic_char:["Uncommon",44], northern_stargazer:["Uncommon",44],
+  bonnethead_shark:["Uncommon",45], spotted_seatrout:["Uncommon",45], atlantic_cod:["Uncommon",49], green_moray:["Uncommon",49],
+  sheepshead:["Uncommon",50], conger_eel:["Uncommon",51], discus:["Uncommon",52], spanish_mackerel:["Uncommon",55],
+  gray_triggerfish:["Uncommon",70], peacock_bass:["Uncommon",82], little_tunny:["Uncommon",85], tautog:["Uncommon",105],
+  jack_crevalle:["Uncommon",110], red_snapper:["Uncommon",110], mahi_mahi:["Uncommon",150],
+  redfish:["Rare",55], juvenile_tarpon:["Rare",72], arrow_squid:["Rare",83], snook:["Rare",90],
+  firefly_squid:["Rare",94], large_redfish:["Rare",110], mandarinfish:["Rare",110], mangrove_killifish:["Rare",110],
+  black_dragonfish:["Rare",125], clarion_angelfish:["Rare",125], bonefish:["Rare",140], stonefish:["Rare",140],
+  arowana:["Rare",150], atlantic_wolffish:["Rare",175], barramundi:["Rare",180], king_mackerel:["Rare",180],
+  giant_trevally:["Rare",195], wreckfish:["Rare",195], barracuda:["Rare",200], opah:["Rare",200],
+  atlantic_halibut:["Rare",210], lemon_shark:["Rare",210], sand_tiger_shark:["Rare",210], cobia:["Rare",220],
+  greater_amberjack:["Rare",220], gag_grouper:["Rare",250], almaco_jack:["Rare",300],
+  glass_squid:["Epic",175], humboldt_squid:["Epic",184], antarctic_icefish:["Epic",295], large_cobia:["Epic",350],
+  electric_eel:["Epic",380], wahoo:["Epic",400], antarctic_toothfish:["Epic",415], alligator_gar:["Epic",430],
+  scalloped_hammerhead:["Epic",435], humphead_wrasse:["Epic",440], warsaw_grouper:["Epic",455], goliath_grouper:["Epic",460],
+  reef_manta_ray:["Epic",485], ocean_sunfish:["Epic",500], yellowfin_tuna:["Epic",500],
+  tarpon:["Legendary",450], giant_squid:["Legendary",460], barreleye:["Legendary",580], blackfin_tuna:["Legendary",600],
+  sailfish:["Legendary",750], arapaima:["Legendary",900], giant_oarfish:["Legendary",1105], bluntnose_sixgill_shark:["Legendary",1170],
+  smalltooth_sawfish:["Legendary",1170], black_marlin:["Legendary",1185], blue_marlin:["Legendary",1200], greenland_shark:["Legendary",1205],
+  whale_shark:["Legendary",1325],
+  peppermint_angelfish:["Mythic",730], frilled_shark:["Mythic",1065], celestial_squid:["Mythic",1140], astral_oarfish:["Mythic",1200], coelacanth:["Mythic",1265],
+  bonito:["Unknown",0], hardtail:["Unknown",0],
+};
+const RANK = { Common:1, Uncommon:2, Rare:3, Epic:4, Legendary:5, Mythic:6, Unknown:99 };
+const STORAGE_KEY = "bloxpier_fish_defects_v1";
+let flags = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+const saveFlags = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(flags));
+
+const wrap = document.getElementById("canvas-wrap");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1a26);
+const camera = new THREE.PerspectiveCamera(42, wrap.clientWidth / wrap.clientHeight, 0.05, 500);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+wrap.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.6;
+
+scene.add(new THREE.HemisphereLight(0xeef6ff, 0x1e354d, 1.35));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(12, 18, 14);
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0x88ccff, 0.8);
+rim.position.set(-14, -6, -12);
+scene.add(rim);
+
+const grid = new THREE.GridHelper(24, 24, 0x2a4e6e, 0x1a334a);
+scene.add(grid);
+
+let models = {};
+let orderedIds = [];
+let activeId = null;
+let activeFilter = "All";
+let wireframe = false;
+let currentHolder = new THREE.Group();
+scene.add(currentHolder);
+
+const pretty = (id) => id.split("_").map(w => w[0].toUpperCase() + w.slice(1)).join(" ");
+
+function applyWireframe(obj) {
+  obj.traverse(c => {
+    if (c.isMesh && c.material) {
+      const mats = Array.isArray(c.material) ? c.material : [c.material];
+      mats.forEach(m => { m.wireframe = wireframe; });
+    }
+  });
+}
+
+function setView(mode) {
+  const box = new THREE.Box3().setFromObject(currentHolder);
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z, 0.5);
+  const d = maxDim * 1.65;
+  controls.target.set(0, 0, 0);
+  if (mode === "side") camera.position.set(0, 0, d);
+  else if (mode === "front") camera.position.set(d, 0, 0);
+  else if (mode === "top") camera.position.set(0, d, 0.01);
+  else camera.position.set(d * 0.72, d * 0.42, d * 0.82);
+  controls.update();
+}
+
+function selectFish(id) {
+  if (!models[id]) return;
+  activeId = id;
+  currentHolder.clear();
+  const clone = models[id].clone();
+  const box = new THREE.Box3().setFromObject(clone);
+  const center = box.getCenter(new THREE.Vector3());
+  clone.position.sub(center);
+  applyWireframe(clone);
+  currentHolder.add(clone);
+
+  const size = box.getSize(new THREE.Vector3());
+  let tris = 0;
+  clone.traverse(c => { if (c.isMesh) tris += c.geometry.index ? c.geometry.index.count / 3 : c.geometry.attributes.position.count / 3; });
+  const [rar, coins] = META[id] || ["Unknown", 0];
+  document.getElementById("fish-title").textContent = pretty(id);
+  document.getElementById("fish-meta").textContent =
+    `${rar} · ${coins} BaseCoins · Size: ${size.x.toFixed(2)} × ${size.z.toFixed(2)} × ${size.y.toFixed(2)} studs · ${Math.round(tris)} tris`;
+
+  grid.position.y = -size.y * 0.5 - 0.1;
+  setView("threequarter");
+  syncFlagUI();
+  renderList();
+}
+
+function syncFlagUI() {
+  const f = flags[activeId];
+  const btn = document.getElementById("btn-flag");
+  const note = document.getElementById("note");
+  btn.textContent = f ? "Flagged (Fix)" : "Flag Needs Fix";
+  btn.classList.toggle("danger", !!f);
+  note.value = f ? (f.note || "") : "";
+  const total = Object.keys(flags).length;
+  document.getElementById("copy-flagged").textContent = `Copy Flagged (${total})`;
+}
+
+function filteredIds() {
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  return orderedIds.filter(id => {
+    const [rar] = META[id] || ["Unknown"];
+    if (activeFilter === "Flagged" && !flags[id]) return false;
+    if (activeFilter !== "All" && activeFilter !== "Flagged" && rar !== activeFilter) return false;
+    if (q && !id.includes(q) && !pretty(id).toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function renderFilters() {
+  const el = document.getElementById("filters");
+  el.innerHTML = "";
+  for (const f of ["All", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Flagged"]) {
+    const p = document.createElement("div");
+    p.className = "pill" + (activeFilter === f ? " active" : "");
+    p.textContent = f;
+    p.onclick = () => { activeFilter = f; renderFilters(); renderList(); };
+    el.appendChild(p);
+  }
+}
+
+function renderList() {
+  const el = document.getElementById("list");
+  const ids = filteredIds();
+  document.getElementById("count-sub").textContent = `${ids.length} of ${orderedIds.length} models shown`;
+  el.innerHTML = "";
+  for (const id of ids) {
+    const [rar] = META[id] || ["Unknown"];
+    const row = document.createElement("div");
+    row.className = "item" + (id === activeId ? " active" : "");
+    const left = document.createElement("div");
+    left.style.display = "flex"; left.style.alignItems = "center"; left.style.minWidth = "0";
+    if (flags[id]) {
+      const dot = document.createElement("span");
+      dot.className = "flag-dot";
+      left.appendChild(dot);
+    }
+    const nm = document.createElement("span");
+    nm.className = "name";
+    nm.textContent = pretty(id);
+    left.appendChild(nm);
+    const tag = document.createElement("span");
+    tag.className = `tag t-${rar}`;
+    tag.textContent = rar;
+    row.appendChild(left);
+    row.appendChild(tag);
+    row.onclick = () => selectFish(id);
+    el.appendChild(row);
+  }
+}
+
+document.getElementById("search").addEventListener("input", renderList);
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
+document.getElementById("btn-wire").onclick = (e) => { wireframe = !wireframe; e.target.classList.toggle("on", wireframe); applyWireframe(currentHolder); };
+document.getElementById("btn-spin").onclick = (e) => { controls.autoRotate = !controls.autoRotate; e.target.classList.toggle("on", controls.autoRotate); };
+document.getElementById("btn-grid").onclick = (e) => { grid.visible = !grid.visible; e.target.classList.toggle("on", grid.visible); };
+
+document.getElementById("btn-flag").onclick = () => {
+  if (!activeId) return;
+  if (flags[activeId]) delete flags[activeId];
+  else flags[activeId] = { note: document.getElementById("note").value.trim() };
+  saveFlags(); syncFlagUI(); renderList();
+};
+document.getElementById("note").addEventListener("input", (e) => {
+  if (!activeId) return;
+  if (!flags[activeId] && e.target.value.trim()) flags[activeId] = { note: e.target.value.trim() };
+  else if (flags[activeId]) flags[activeId].note = e.target.value.trim();
+  saveFlags(); syncFlagUI(); renderList();
+});
+document.getElementById("clear-flags").onclick = () => { flags = {}; saveFlags(); syncFlagUI(); renderList(); };
+document.getElementById("copy-flagged").onclick = async () => {
+  const lines = Object.entries(flags).map(([id, v]) => `- ${pretty(id)} (${id})${v.note ? ": " + v.note : ""}`);
+  const text = lines.length ? lines.join("\n") : "No fish flagged.";
+  await navigator.clipboard.writeText(text);
+  document.getElementById("copy-flagged").textContent = "Copied!";
+  setTimeout(syncFlagUI, 1200);
+};
+
+window.addEventListener("keydown", (e) => {
+  if (document.activeElement.tagName === "INPUT") return;
+  if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+    const ids = filteredIds();
+    const i = ids.indexOf(activeId);
+    if (ids.length) selectFish(ids[(i + 1) % ids.length]);
+  } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+    const ids = filteredIds();
+    const i = ids.indexOf(activeId);
+    if (ids.length) selectFish(ids[(i - 1 + ids.length) % ids.length]);
+  }
+});
+
+window.addEventListener("resize", () => {
+  camera.aspect = wrap.clientWidth / wrap.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+});
+
+new GLTFLoader().load("./fish_models_128.glb", (gltf) => {
+  gltf.scene.children.forEach(c => {
+    const id = c.name.replace(/\.0\d+$/, "");
+    models[id] = c;
+  });
+  orderedIds = Object.keys(models).sort((a, b) => {
+    const [ra, ca] = META[a] || ["Unknown", 0];
+    const [rb, cb] = META[b] || ["Unknown", 0];
+    return (RANK[ra] - RANK[rb]) || (ca - cb) || a.localeCompare(b);
+  });
+  document.getElementById("loading").style.display = "none";
+  renderFilters();
+  renderList();
+  if (orderedIds.length) selectFish(orderedIds[0]);
+});
+
+(function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
