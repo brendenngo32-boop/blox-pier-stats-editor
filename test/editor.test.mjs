@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -521,4 +522,235 @@ test("Fish Farm lists paid slots separately from pond limits and prices", () => 
  for(let i=3;i<=25;i++) assert.ok(f[`SlotUnlockCosts[${i}]`]>0);
  assert.match(describe("FishFarmConfig","PondPrices[6]").help.text,/rebirth/i);
  assert.match(describe("FishFarmConfig","SlotUnlockCosts[7]").name,/7/);
+});
+
+// ---------- 2026-12-16 island Beach & Dock / Pier zones and 69 island fish (Studio draft v766) ----------
+const STUDIO_ISLAND_POOLS = {
+  skiff_canopy: "piranha:22 peacock_bass:16 discus:13 mangrove_snapper:14 snook:10 juvenile_tarpon:8 ladyfish:6 arowana:7 electric_eel:2.5 tarpon:1 arapaima:0.8",
+  isle_reef0: "sergeant_major:28 florida_pompano:22 mangrove_snapper:20 bonefish:16 red_snapper:14 blue_tang:18 yellow_tang:18 ocellaris_clownfish:18 stoplight_parrotfish:11 moorish_idol:11 queen_angelfish:11 mandarinfish:6 clarion_angelfish:6 giant_trevally:6 humphead_wrasse:2.5 peppermint_angelfish:0.35 whale_shark:0.8 reef_manta_ray:2.5",
+  isle_lantern1: "striped_mullet:25 mangrove_snapper:24 snook:23 juvenile_tarpon:17 ladyfish:10 tarpon:1 mudskipper:18 archerfish:11 four_eyed_fish:11 bonnethead_shark:11 mangrove_killifish:6 barramundi:6 lemon_shark:6 alligator_gar:2.5 goliath_grouper:2.5 smalltooth_sawfish:0.8",
+  isle_wreck2: "gray_triggerfish:28 sheepshead:24 barracuda:22 cobia:18 almaco_jack:8 french_grunt:18 black_sea_bass:18 atlantic_spadefish:18 porkfish:18 green_moray:11 conger_eel:11 wreckfish:6 sand_tiger_shark:6 warsaw_grouper:2.5 bluntnose_sixgill_shark:0.8 frilled_shark:0.35",
+  isle_reef3: "tautog:32 black_drum:22 sheepshead:20 blue_runner:16 almaco_jack:10 capelin:18 pacific_herring:18 arctic_cod:18 pollock:18 shorthorn_sculpin:18 atlantic_cod:11 arctic_char:11 lumpfish:11 atlantic_wolffish:6 atlantic_halibut:6 antarctic_icefish:2.5 antarctic_toothfish:2.5 greenland_shark:0.8",
+  isle_wreck4: "red_snapper:30 barracuda:23 mahi_mahi:22 blackfin_tuna:15 wahoo:10 red_lionfish:18 soldierfish:18 bigeye:18 flame_angelfish:11 flame_hawkfish:11 firefish_goby:11 scorpionfish:11 stonefish:6 scalloped_hammerhead:2.5 black_marlin:0.8",
+  isle_lantern5: "mahi_mahi:28 wahoo:24 yellowfin_tuna:22 almaco_jack:18 blackfin_tuna:7 sailfish:1 astral_oarfish:0.5 celestial_squid:0.45 lanternfish:18 silver_hatchetfish:18 starry_flounder:18 northern_stargazer:11 starry_moray:11 comet:11 black_dragonfish:6 opah:6 ocean_sunfish:2.5 barreleye:0.8 giant_oarfish:0.8 coelacanth:0.35",
+};
+const STUDIO_ZONE_POOLS = {
+  skiff_canopy_beach: "piranha:22 peacock_bass:16 discus:13 mangrove_snapper:14 arowana:7 electric_eel:2.5 arapaima:0.8",
+  skiff_canopy_pier: "mangrove_snapper:14 snook:10 juvenile_tarpon:8 ladyfish:6 tarpon:1",
+  isle_reef0_beach: "sergeant_major:28 florida_pompano:22 mangrove_snapper:20 blue_tang:18 yellow_tang:18 ocellaris_clownfish:18 stoplight_parrotfish:11 moorish_idol:11 queen_angelfish:11 mandarinfish:6 clarion_angelfish:6 peppermint_angelfish:0.35",
+  isle_reef0_pier: "sergeant_major:28 florida_pompano:22 bonefish:16 red_snapper:14 giant_trevally:6 humphead_wrasse:2.5 reef_manta_ray:2.5 whale_shark:0.8",
+  isle_lantern1_beach: "striped_mullet:25 mangrove_snapper:24 juvenile_tarpon:17 mudskipper:18 archerfish:11 four_eyed_fish:11 ladyfish:10 mangrove_killifish:6 alligator_gar:2.5 smalltooth_sawfish:0.8",
+  isle_lantern1_pier: "striped_mullet:25 snook:23 juvenile_tarpon:17 ladyfish:10 bonnethead_shark:11 barramundi:6 lemon_shark:6 goliath_grouper:2.5 tarpon:1",
+  isle_wreck2_beach: "gray_triggerfish:28 sheepshead:24 french_grunt:18 porkfish:18 black_sea_bass:18 atlantic_spadefish:18 green_moray:11 conger_eel:11",
+  isle_wreck2_pier: "gray_triggerfish:28 black_sea_bass:18 barracuda:22 cobia:18 conger_eel:11 almaco_jack:8 wreckfish:6 sand_tiger_shark:6 warsaw_grouper:2.5 bluntnose_sixgill_shark:0.8 frilled_shark:0.35",
+  isle_reef3_beach: "tautog:32 black_drum:22 sheepshead:20 capelin:18 pacific_herring:18 arctic_cod:18 shorthorn_sculpin:18 lumpfish:11 arctic_char:11 antarctic_icefish:2.5",
+  isle_reef3_pier: "tautog:32 pollock:18 blue_runner:16 atlantic_cod:11 almaco_jack:10 atlantic_wolffish:6 atlantic_halibut:6 antarctic_toothfish:2.5 greenland_shark:0.8",
+  isle_wreck4_beach: "red_snapper:30 red_lionfish:18 soldierfish:18 bigeye:18 flame_angelfish:11 flame_hawkfish:11 firefish_goby:11 scorpionfish:11 stonefish:6",
+  isle_wreck4_pier: "red_snapper:30 bigeye:18 barracuda:23 mahi_mahi:22 blackfin_tuna:15 wahoo:10 scalloped_hammerhead:2.5 black_marlin:0.8",
+  isle_lantern5_beach: "lanternfish:18 silver_hatchetfish:18 starry_flounder:18 northern_stargazer:11 starry_moray:11 comet:11 black_dragonfish:6 barreleye:0.8 coelacanth:0.35",
+  isle_lantern5_pier: "mahi_mahi:28 wahoo:24 yellowfin_tuna:22 almaco_jack:18 blackfin_tuna:7 opah:6 ocean_sunfish:2.5 sailfish:1 giant_oarfish:0.8 astral_oarfish:0.5 celestial_squid:0.45",
+};
+// id|name|rarity|FightTier|MinWeightLb|MaxWeightLb|BaseCoins|BaseXP
+const STUDIO_ISLAND_FISH = `
+lanternfish|Lanternfish|Common|1|0.02|0.1|14|10
+silver_hatchetfish|Silver Hatchetfish|Common|1|0.02|0.08|14|10
+starry_flounder|Starry Flounder|Common|1|1|20|20|14
+northern_stargazer|Northern Stargazer|Uncommon|2|2|20|44|27
+starry_moray|Starry Moray|Uncommon|2|1|6|39|25
+comet|Comet|Uncommon|2|0.1|0.6|32|21
+black_dragonfish|Black Dragonfish|Rare|3|0.2|1.5|125|67
+opah|Opah|Rare|3|30|200|200|99
+ocean_sunfish|Ocean Sunfish|Epic|5|200|2200|500|217
+barreleye|Barreleye|Legendary|7|0.05|0.3|580|246
+giant_oarfish|Giant Oarfish|Legendary|7|50|600|1105|425
+coelacanth|Coelacanth|Mythic|9|60|200|1265|477
+blue_tang|Blue Tang|Common|1|0.3|1.4|16|12
+yellow_tang|Yellow Tang|Common|1|0.2|0.8|15|11
+ocellaris_clownfish|Ocellaris Clownfish|Common|1|0.05|0.3|15|11
+stoplight_parrotfish|Stoplight Parrotfish|Uncommon|2|1|4|37|24
+moorish_idol|Moorish Idol|Uncommon|2|0.2|1|33|21
+queen_angelfish|Queen Angelfish|Uncommon|2|1|3.5|37|24
+mandarinfish|Mandarinfish|Rare|3|0.02|0.1|110|60
+clarion_angelfish|Clarion Angelfish|Rare|3|0.3|1.5|125|67
+giant_trevally|Giant Trevally|Rare|3|20|150|195|97
+humphead_wrasse|Humphead Wrasse|Epic|5|40|400|440|194
+peppermint_angelfish|Peppermint Angelfish|Mythic|9|0.05|0.3|730|299
+whale_shark|Whale Shark|Legendary|7|2000|8000|1325|496
+reef_manta_ray|Reef Manta Ray|Epic|5|300|1500|485|211
+red_lionfish|Red Lionfish|Common|1|0.5|3|17|12
+soldierfish|Soldierfish|Common|1|0.3|1.5|16|12
+bigeye|Bigeye|Common|1|0.5|3|17|12
+flame_angelfish|Flame Angelfish|Uncommon|2|0.05|0.3|31|20
+flame_hawkfish|Flame Hawkfish|Uncommon|2|0.05|0.3|31|20
+firefish_goby|Firefish Goby|Uncommon|2|0.02|0.1|30|20
+scorpionfish|Scorpionfish|Uncommon|2|0.5|4|37|24
+stonefish|Stonefish|Rare|3|1|5|140|73
+scalloped_hammerhead|Scalloped Hammerhead|Epic|5|60|350|435|192
+black_marlin|Black Marlin|Legendary|7|200|1500|1185|451
+capelin|Capelin|Common|1|0.05|0.2|14|10
+pacific_herring|Pacific Herring|Common|1|0.2|1.2|16|12
+arctic_cod|Arctic Cod|Common|1|0.2|1.5|16|12
+pollock|Pollock|Common|1|2|25|21|15
+shorthorn_sculpin|Shorthorn Sculpin|Common|1|0.3|2|16|12
+atlantic_cod|Atlantic Cod|Uncommon|2|5|60|49|30
+arctic_char|Arctic Char|Uncommon|2|2|20|44|27
+lumpfish|Lumpfish|Uncommon|2|2|15|43|27
+atlantic_wolffish|Atlantic Wolffish|Rare|3|10|50|175|89
+atlantic_halibut|Atlantic Halibut|Rare|3|30|400|210|104
+antarctic_icefish|Antarctic Icefish|Epic|5|1|5|295|138
+antarctic_toothfish|Antarctic Toothfish|Epic|5|20|200|415|185
+greenland_shark|Greenland Shark|Legendary|7|400|2000|1205|457
+mudskipper|Mudskipper|Common|1|0.05|0.3|15|11
+archerfish|Archerfish|Uncommon|2|0.3|1.5|34|22
+four_eyed_fish|Four-Eyed Fish|Uncommon|2|0.2|1|33|21
+bonnethead_shark|Bonnethead Shark|Uncommon|2|6|24|45|28
+mangrove_killifish|Mangrove Killifish|Rare|3|0.01|0.05|110|60
+barramundi|Barramundi|Rare|3|5|60|180|91
+lemon_shark|Lemon Shark|Rare|3|90|400|210|104
+alligator_gar|Alligator Gar|Epic|5|50|300|430|190
+goliath_grouper|Goliath Grouper|Epic|5|100|700|460|202
+smalltooth_sawfish|Smalltooth Sawfish|Legendary|7|300|1300|1170|446
+french_grunt|French Grunt|Common|1|0.3|1.5|16|12
+black_sea_bass|Black Sea Bass|Common|1|1|8|19|13
+atlantic_spadefish|Atlantic Spadefish|Common|1|2|14|20|14
+porkfish|Porkfish|Common|1|0.3|1.5|16|12
+green_moray|Green Moray|Uncommon|2|10|65|49|30
+conger_eel|Conger Eel|Uncommon|2|10|100|51|31
+wreckfish|Wreckfish|Rare|3|30|180|195|97
+sand_tiger_shark|Sand Tiger Shark|Rare|3|150|350|210|104
+warsaw_grouper|Warsaw Grouper|Epic|5|100|580|455|200
+bluntnose_sixgill_shark|Bluntnose Sixgill Shark|Legendary|7|500|1300|1170|446
+frilled_shark|Frilled Shark|Mythic|9|8|30|1065|412
+`.trim().split("\n").map((row) => {
+  const [id, name, rarity, tier, minLb, maxLb, coins, xp] = row.split("|");
+  return { id, name, rarity, tier: +tier, minLb: +minLb, maxLb: +maxLb, coins: +coins, xp: +xp };
+});
+
+test("fish-models.json lists all 69 island fish with their Studio stats and keeps the older catalog", () => {
+  const fm = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
+  assert.equal(STUDIO_ISLAND_FISH.length, 69);
+  for (const want of STUDIO_ISLAND_FISH) {
+    const got = fm.species[want.id];
+    assert.ok(got, "fish-models.json is missing " + want.id);
+    for (const k of ["id", "name", "rarity", "minLb", "maxLb", "coins", "xp", "tier"]) assert.equal(got[k], want[k], want.id + " " + k);
+    assert.equal(got.modelId, undefined, want.id + " has no 3D model yet");
+  }
+  assert.deepEqual(
+    [fm.species.whale_shark, fm.species.blue_tang, fm.species.coelacanth].map(({ name, rarity, minLb, maxLb, coins, xp, tier }) => [name, rarity, minLb, maxLb, coins, xp, tier]),
+    [["Whale Shark", "Legendary", 2000, 8000, 1325, 496, 7], ["Blue Tang", "Common", 0.3, 1.4, 16, 12, 1], ["Coelacanth", "Mythic", 60, 200, 1265, 477, 9]]
+  );
+  assert.equal(Object.keys(fm.species).length, 57 + 69);
+  const older = Object.keys(fm.species).filter((id) => !STUDIO_ISLAND_FISH.some((s) => s.id === id)).sort();
+  assert.equal(older.length, 57);
+  const hash = (v) => crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex");
+  assert.equal(hash(older.map((id) => fm.species[id])), "2a9c402ea53fbb5b5939847dd231fb49c230806f57d017afdce2ca2c0c361730", "The older 57 species are unchanged");
+  assert.equal(Object.keys(fm.models).length, 50);
+  assert.match(htmlSource, /fetch\("fish-models\.json\?v=4"\)/);
+});
+
+test("a fish without a 3D model shows the No 3D card instead of failing", () => {
+  const fishAssets = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
+  const script = htmlSource.slice(htmlSource.indexOf("let fishAssets = null;"), htmlSource.indexOf("function getIslandPool("));
+  const preview = vm.runInNewContext(script + "\nfishAssets = assets; attachFishCanvas;", { assets: fishAssets });
+  const texts = [];
+  const context = { clearRect() {}, fillText: (t) => texts.push(t), beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {} };
+  preview({ width: 68, height: 50, getContext: () => context, setPointerCapture() {}, addEventListener() {}, removeEventListener() {} }, "whale_shark");
+  assert.deepEqual(texts, ["No 3D"]);
+});
+
+function loadZoneGroups() {
+  const code = htmlSource.slice(htmlSource.indexOf("const ZONE_GROUPS = ["), htmlSource.indexOf("let fishAssets = null;"));
+  return JSON.parse(JSON.stringify(vm.runInNewContext(code + "\nZONE_GROUPS;", {})));
+}
+const ISLAND_ZONE_IDS = ["skiff_canopy", "isle_reef0", "isle_lantern1", "isle_wreck2", "isle_reef3", "isle_wreck4", "isle_lantern5"];
+
+test("Zones offers every island Beach & Dock and Pier zone with its rebirth, level and fish levels", () => {
+  const groups = loadZoneGroups();
+  const labels = Object.fromEntries(groups.flatMap(([, zones]) => zones));
+  for (const id of ISLAND_ZONE_IDS) for (const suffix of ["_beach", "_pier"]) assert.ok(labels[id + suffix], "Zones is missing " + id + suffix);
+  assert.equal(labels.isle_reef0_beach, "Coral Cay Beach & Dock (Rebirth 1 · Lv 1+ · fish Lv 17–20)");
+  assert.equal(labels.isle_reef0_pier, "Coral Cay Pier (Rebirth 1 · Lv 11+ · fish Lv 17–20)");
+  assert.equal(labels.isle_lantern5_pier, "Celestial Isle Pier (Rebirth 6 · Lv 11+ · fish Lv 95–100)");
+  assert.equal(labels.skiff_canopy_beach, "Rainforest Island Beach & Dock (Lv 11+ · fish Lv 10–13)");
+  assert.equal(labels.skiff_canopy_pier, "Rainforest Island Pier (Lv 21+ · fish Lv 10–13)");
+  const names = groups.map(([name]) => name);
+  assert.deepEqual(names, [
+    "Blox Island · Pier", "Blox Island · Beach & Docks", "Rainforest Island", "Coral Cay (Rebirth 1)", "Mangrove Marsh (Rebirth 2)",
+    "Shipwreck Cove (Rebirth 3)", "Frostbite Island (Rebirth 4)", "Ember Atoll (Rebirth 5)", "Celestial Isle (Rebirth 6)", "Buoys", "Expeditions", "Open Ocean",
+  ]);
+  const group = (name) => groups.find(([n]) => n === name)[1].map(([id]) => id);
+  assert.deepEqual(group("Blox Island · Pier"), ["shallow_pier", "mid_pier", "outer_pier", "deep_water"]);
+  assert.deepEqual(group("Blox Island · Beach & Docks"), ["hut_dock", "market_dock", "southeast_jetties"]);
+  assert.deepEqual(group("Rainforest Island"), ["skiff_canopy_beach", "skiff_canopy_pier", "skiff_canopy"]);
+  assert.deepEqual(group("Coral Cay (Rebirth 1)"), ["isle_reef0_beach", "isle_reef0_pier", "isle_reef0"]);
+  assert.match(labels.isle_reef0, /^Coral Cay · whole island \(fallback\)/);
+  assert.match(labels.skiff_canopy, /^Rainforest Island · whole island \(fallback\)/);
+  assert.ok(!group("Buoys").includes("skiff_canopy"));
+  assert.deepEqual(group("Buoys"), ["skiff_reef", "skiff_wreck", "skiff_lantern", "skiff_kelp", "skiff_bluewater"]);
+  const all = groups.flatMap(([, zones]) => zones.map(([id]) => id));
+  assert.equal(new Set(all).size, all.length, "No zone is listed twice");
+});
+
+test("each island zone starts with Studio's fish list, and Beach & Dock plus Pier cover the whole island", () => {
+  const helpers = loadIndexHelpers();
+  const defaultIslandPool = (...a) => JSON.parse(JSON.stringify(helpers.defaultIslandPool(...a)));
+  const parse = (s) => s.trim().split(/\s+/).map((t) => ({ SpeciesId: t.split(":")[0], Weight: Number(t.split(":")[1]) }));
+  for (const [zone, list] of Object.entries(STUDIO_ZONE_POOLS)) assert.deepEqual(defaultIslandPool(zone, defaults), parse(list), zone);
+  for (const [zone, list] of Object.entries(STUDIO_ISLAND_POOLS)) assert.deepEqual(defaultIslandPool(zone, defaults), parse(list), zone);
+  assert.ok(defaultIslandPool("isle_reef0_pier", defaults).some((e) => e.SpeciesId === "whale_shark" && e.Weight === 0.8));
+  for (const id of ISLAND_ZONE_IDS) {
+    const ids = (zone) => defaultIslandPool(zone, defaults).map((e) => e.SpeciesId);
+    assert.deepEqual([...new Set([...ids(id + "_beach"), ...ids(id + "_pier")])].sort(), [...ids(id)].sort(), id);
+  }
+  // Without reported weights the roster's own Studio weights still fill the pool.
+  assert.deepEqual(defaultIslandPool("isle_wreck2_pier", {}), parse(STUDIO_ZONE_POOLS.isle_wreck2_pier));
+});
+
+test("defaults.json carries the island zone pools, fish levels, zone settings and island fish stats as a server reports them", () => {
+  const fc = defaults.FishConfig;
+  const parse = (s) => s.trim().split(/\s+/).map((t) => Number(t.split(":")[1]));
+  for (const [zone, list] of Object.entries({ ...STUDIO_ZONE_POOLS, ...STUDIO_ISLAND_POOLS })) {
+    parse(list).forEach((w, i) => assert.equal(fc[`SectionSpawnWeights.${zone}[${i + 1}].Weight`], w, zone + " slot " + (i + 1)));
+    assert.equal(fc[`SectionSpawnWeights.${zone}[${parse(list).length + 1}].Weight`], undefined, zone + " has no extra slot");
+  }
+  assert.equal(fc["SectionSpawnWeights.isle_reef0_pier[8].Weight"], 0.8);
+  assert.equal(fc["LevelBands.isle_reef0_pier[1]"], 17);
+  assert.equal(fc["LevelBands.isle_lantern5_beach[2]"], 100);
+  assert.equal(fc["LevelBands.skiff_canopy_pier[1]"], 10);
+  assert.equal(fc["Species.whale_shark.BaseCoins"], 1325);
+  assert.equal(fc["Species.whale_shark.SeasonMultipliers.Summer"], 1.2);
+  assert.equal(fc["Species.conger_eel.Difficulty"], 5);
+  for (const s of STUDIO_ISLAND_FISH) {
+    assert.equal(fc[`Species.${s.id}.FightTier`], s.tier, s.id);
+    assert.equal(fc[`Species.${s.id}.MaxWeightLb`], s.maxLb, s.id);
+  }
+  const iz = defaults.IslandZonesConfig;
+  assert.equal(iz.PierLevelBonus, 10);
+  assert.equal(iz.BeachFishCap, 16);
+  assert.equal(iz.PierFishCap, 12);
+  assert.equal(iz["Islands[2].Pier[1][4]"], 743);
+  assert.equal(Object.keys(iz).length, 3 + 7 * 8);
+  assert.equal(defaults.SkiffConfig["Routes.skiff_canopy.Zone.RequiredFishingLevel"], 11);
+  assert.equal(defaults.SkiffConfig["Routes.isle_reef0.Zone.RequiredRebirths"], 1);
+  // Older values stay as they were.
+  assert.equal(fc["SectionSpawnWeights.hut_dock[4].Weight"], 13);
+  assert.equal(fc["Species.tarpon.BaseCoins"], 450);
+});
+
+test("Game values names the island zones and their settings in plain words", () => {
+  const { describe, sectionName } = loadIndexHelpers();
+  assert.equal(describe("FishConfig", "LevelBands.isle_reef0_pier[1]").name, "Coral Cay Pier · Minimum");
+  assert.equal(describe("FishConfig", "LevelBands.skiff_canopy_beach[2]").name, "Rainforest Island Beach & Dock · Maximum");
+  const slot = describe("FishConfig", "SectionSpawnWeights.isle_reef0_pier[8].Weight");
+  assert.equal(slot.group, "Spawn weights › Coral Cay Pier");
+  assert.equal(slot.name, "Slot 8 · Whale shark · Weight");
+  assert.equal(describe("FishConfig", "SectionSpawnWeights.isle_reef0[17].Weight").name, "Slot 17 · Whale shark · Weight");
+  assert.doesNotMatch(JSON.stringify(describe("FishConfig", "LevelBands.isle_reef0_pier[1]")), /Isle Reef0/);
+  assert.equal(sectionName("IslandZonesConfig"), "Island fishing zones");
+  assert.equal(describe("IslandZonesConfig", "PierLevelBonus").help.unit, "levels");
+  const box = describe("IslandZonesConfig", "Islands[2].Pier[1][4]");
+  assert.equal(box.group, "Coral Cay · Pier area");
+  assert.equal(box.name, "Max Z");
+  assert.equal(box.help.unit, "studs");
+  assert.equal(describe("IslandZonesConfig", "Islands[1].Beach[1][1]").group, "Rainforest Island · Beach & Dock area");
 });

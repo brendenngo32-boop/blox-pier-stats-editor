@@ -112,6 +112,7 @@
   .card h3 { margin: 0 0 2px; color: var(--navy); font-size: 17px; }
   .card .meta { color: var(--muted); font-size: 13px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
   .badge { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: #eee; color: #444; }
+  .zone-note { color: var(--muted); font-size: 12.5px; max-width: 46ch; }
   .badge.online { background: #fde2cf; color: var(--warn); } .badge.offline { background: #dcefe3; color: var(--ok); }
   .prow { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid #f1ece1; }
   .prow.changed { background: var(--wood-soft); }
@@ -236,6 +237,7 @@
   <div class="bar">
     <select id="zoneSelect" aria-label="Select zone"></select>
     <button id="zoneResetBtn">Reset zone pool</button>
+    <span id="zoneNote" class="zone-note"></span>
     <span class="spacer"></span>
     <span style="color:var(--muted);font-size:12.5px">Drag fish between the Catalog and Zone Spawn Pool to add or remove. Drag any 3D fish to spin it.</span>
   </div>
@@ -405,7 +407,7 @@ const SECTIONS = {
   ZonesConfig: "Pier zones", TradingCards: "Trading cards", BeltCharms: "Belt charms", SharkConfig: "Breakwater Shark", CatfishConfig: "Mega Catfish boss",
   FishFarmConfig: "Fish Farm", CartConfig: "Carts & bird thief", QuestConfig: "Quests & daily jobs", TitlesConfig: "Titles & name tags",
   WeatherConfig: "Weather", StormConfig: "Storms", CharacterConfig: "Clothing prices", FishingCastAnimation: "Cast animation",
-  MonetizationConfig: "Robux (aid-only)",
+  MonetizationConfig: "Robux (aid-only)", IslandZonesConfig: "Island fishing zones",
 };
 const ROBUX_NAMES = {
   StrengthTraining: "2x Strength Training", MasterAngler: "Master Angler", AnglersVIP: "Angler's VIP", AutoTrain: "Auto-Train",
@@ -422,6 +424,10 @@ const ISLAND_NAMES = {
   isle_reef0: "Coral Cay", isle_lantern1: "Mangrove Marsh", isle_wreck2: "Shipwreck Cove",
   isle_reef3: "Frostbite Island", isle_wreck4: "Ember Atoll", isle_lantern5: "Celestial Isle",
 };
+// Island Beach & Dock / Pier zones (FishConfig.SectionSpawnWeights.<route>_beach / _pier), in IslandZonesConfig.Islands order.
+const ISLAND_ZONE_ISLANDS = [["skiff_canopy", "Rainforest Island"], ["isle_reef0", "Coral Cay"], ["isle_lantern1", "Mangrove Marsh"],
+  ["isle_wreck2", "Shipwreck Cove"], ["isle_reef3", "Frostbite Island"], ["isle_wreck4", "Ember Atoll"], ["isle_lantern5", "Celestial Isle"]];
+for (const [id, name] of ISLAND_ZONE_ISLANDS) { ISLAND_NAMES[id + "_beach"] = name + " Beach & Dock"; ISLAND_NAMES[id + "_pier"] = name + " Pier"; }
 const BOAT_NAMES = {
   tide_runner: "Tide Runner", reef_racer: "Reef Racer", backwater_scout: "Backwater Scout",
   offshore_hunter: "Offshore Hunter", frostbreaker: "Frostbreaker", ember_chaser: "Ember Chaser",
@@ -605,7 +611,7 @@ function flash(text, err) {
 
 const families = [
  ["Fishing",["FishingConfig","RodEffectsConfig","FishConfig","FishingCastAnimation","BeltCharms"]],
- ["Travel & locations",["SkiffConfig","MarinaConfig","IslandFogConfig","ZonesConfig","MapConfig","MapRaster","MapRasterSmooth"]],
+ ["Travel & locations",["SkiffConfig","MarinaConfig","IslandFogConfig","ZonesConfig","IslandZonesConfig","MapConfig","MapRaster","MapRasterSmooth"]],
  ["Events & bosses",["WeatherConfig","StormConfig","SharkConfig","CatfishConfig"]],
  ["Progress & rewards",["FishFarmConfig","TradingCards","QuestConfig","SideQuestConfig","LocalsConfig","CartConfig","CharacterConfig","TitlesConfig","EmoteConfig"]],
  ["Robux (aid-only)",["MonetizationConfig"]]
@@ -640,6 +646,18 @@ function classify(mod,p) {
 }
 function describe(mod,p){
  const sp=splitPath(p), cat=classify(mod,p);
+ if(mod==="IslandZonesConfig"){
+  const box=p.match(/^Islands\[(\d+)\]\.(Beach|Pier)\[(\d+)\]\[([1-4])\]$/);
+  if(box){
+   const island=(ISLAND_ZONE_ISLANDS[Number(box[1])-1]||[])[1]||("Island "+box[1]), area=box[2]==="Pier"?"Pier":"Beach & Dock";
+   return {group:island+" · "+area+" area"+(box[3]==="1"?"":" #"+box[3]),name:["Min X","Max X","Min Z","Max Z"][Number(box[4])-1],cat,
+    help:{unit:"studs",text:"World "+(Number(box[4])<=2?"X":"Z")+" edge of the flat box that counts as this island's "+area+" zone. "+(area==="Pier"?"Casts inside a Pier box use the Pier fish list.":"Casts inside it (and outside the Pier box) use the Beach & Dock fish list.")}};
+  }
+  const tips={PierLevelBonus:["levels","Extra Fishing Levels the Pier zone needs on top of the island's own level (Routes.<island>.Zone.RequiredFishingLevel in Tide Runner skiff). Beach & Dock needs the island's level; both need its Rebirth. Read when a server starts, so it changes on new servers."],
+   BeachFishCap:["fish","Swimming fish kept in each island's Beach & Dock zone while someone is on that island."],
+   PierFishCap:["fish","Swimming fish kept in each island's Pier zone while someone is on that island."]};
+  if(tips[p])return {group:"Zone rules",name:human(p),cat,help:{unit:tips[p][0],text:tips[p][1]}};
+ }
  if(mod==="FishFarmConfig"){
   const match=p.match(/^(PondCapacities|PondPrices|SlotUnlockCosts)\[(\d+)\]$/);
   if(match){
@@ -691,7 +709,7 @@ function describe(mod,p){
   sp.name="Slot "+slot[2]+(fish?" · "+human(fish.id || fish):"")+" · Weight";
  }
  const help=reference(mod,p,infoFor(INFO,mod,p)) || {unit:"setting",text:"New setting from the game. Check the source path before changing its default."};
- if(slot) return {...sp,cat,help:{...help,text:help.text+" Fish names follow the December 12 Studio snapshot. Verify the slot if the roster changed."}};
+ if(slot) return {...sp,cat,help:{...help,text:help.text+" Fish names follow the December 16 Studio snapshot. Verify the slot if the roster changed."}};
  return {...sp,cat,help};
 }
 function zoneWeightKey(zoneId, idx) {
@@ -1032,31 +1050,60 @@ function showView(v) {
 }
 
 // ---------- zones & 3D fish models ----------
+// Island zones match Studio draft v766: Beach & Dock needs the island's Fishing Level, the Pier 10 more
+// (IslandZonesConfig.PierLevelBonus); both need its Rebirth. The whole-island list is the fallback the
+// game uses for boat casts near the island, the Index and rebirth hints.
 const ZONE_GROUPS = [
-  ["Outer Islands", [
-    ["isle_reef0", "Coral Cay (Rebirth 1 · Lv 17–20)"],
-    ["isle_lantern1", "Mangrove Marsh (Rebirth 2 · Lv 32–36)"],
-    ["isle_wreck2", "Shipwreck Cove (Rebirth 3 · Lv 48–52)"],
-    ["isle_reef3", "Frostbite Island (Rebirth 4 · Lv 64–68)"],
-    ["isle_wreck4", "Ember Atoll (Rebirth 5 · Lv 80–84)"],
-    ["isle_lantern5", "Celestial Isle (Rebirth 6 · Lv 95–100)"],
-  ]],
-  ["Main Pier", [
+  ["Blox Island · Pier", [
     ["shallow_pier", "Shallow Pier (Lv 1–4)"],
     ["mid_pier", "Mid Pier (Lv 5–9)"],
     ["outer_pier", "Outer Pier (Lv 10–15)"],
     ["deep_water", "Deep Water End (Lv 16–20)"],
   ]],
-  ["Docks & Shore", [
+  ["Blox Island · Beach & Docks", [
     ["hut_dock", "Hut Dock (Lv 1–3)"],
     ["market_dock", "East Market Dock (Lv 2–4)"],
     ["southeast_jetties", "Southeast Jetties (Lv 3–5)"],
   ]],
-  ["Buoys & Rainforest", [
+  ["Rainforest Island", [
+    ["skiff_canopy_beach", "Rainforest Island Beach & Dock (Lv 11+ · fish Lv 10–13)"],
+    ["skiff_canopy_pier", "Rainforest Island Pier (Lv 21+ · fish Lv 10–13)"],
+    ["skiff_canopy", "Rainforest Island · whole island (fallback)"],
+  ]],
+  ["Coral Cay (Rebirth 1)", [
+    ["isle_reef0_beach", "Coral Cay Beach & Dock (Rebirth 1 · Lv 1+ · fish Lv 17–20)"],
+    ["isle_reef0_pier", "Coral Cay Pier (Rebirth 1 · Lv 11+ · fish Lv 17–20)"],
+    ["isle_reef0", "Coral Cay · whole island (fallback)"],
+  ]],
+  ["Mangrove Marsh (Rebirth 2)", [
+    ["isle_lantern1_beach", "Mangrove Marsh Beach & Dock (Rebirth 2 · Lv 1+ · fish Lv 32–36)"],
+    ["isle_lantern1_pier", "Mangrove Marsh Pier (Rebirth 2 · Lv 11+ · fish Lv 32–36)"],
+    ["isle_lantern1", "Mangrove Marsh · whole island (fallback)"],
+  ]],
+  ["Shipwreck Cove (Rebirth 3)", [
+    ["isle_wreck2_beach", "Shipwreck Cove Beach & Dock (Rebirth 3 · Lv 1+ · fish Lv 48–52)"],
+    ["isle_wreck2_pier", "Shipwreck Cove Pier (Rebirth 3 · Lv 11+ · fish Lv 48–52)"],
+    ["isle_wreck2", "Shipwreck Cove · whole island (fallback)"],
+  ]],
+  ["Frostbite Island (Rebirth 4)", [
+    ["isle_reef3_beach", "Frostbite Island Beach & Dock (Rebirth 4 · Lv 1+ · fish Lv 64–68)"],
+    ["isle_reef3_pier", "Frostbite Island Pier (Rebirth 4 · Lv 11+ · fish Lv 64–68)"],
+    ["isle_reef3", "Frostbite Island · whole island (fallback)"],
+  ]],
+  ["Ember Atoll (Rebirth 5)", [
+    ["isle_wreck4_beach", "Ember Atoll Beach & Dock (Rebirth 5 · Lv 1+ · fish Lv 80–84)"],
+    ["isle_wreck4_pier", "Ember Atoll Pier (Rebirth 5 · Lv 11+ · fish Lv 80–84)"],
+    ["isle_wreck4", "Ember Atoll · whole island (fallback)"],
+  ]],
+  ["Celestial Isle (Rebirth 6)", [
+    ["isle_lantern5_beach", "Celestial Isle Beach & Dock (Rebirth 6 · Lv 1+ · fish Lv 95–100)"],
+    ["isle_lantern5_pier", "Celestial Isle Pier (Rebirth 6 · Lv 11+ · fish Lv 95–100)"],
+    ["isle_lantern5", "Celestial Isle · whole island (fallback)"],
+  ]],
+  ["Buoys", [
     ["skiff_reef", "Reef Buoy (Lv 3–5)"],
     ["skiff_wreck", "Wreck Buoy (Lv 6–8)"],
     ["skiff_lantern", "Lantern Flats Buoy (Lv 9–11)"],
-    ["skiff_canopy", "Emerald Canopy / Rainforest (Lv 10–13)"],
     ["skiff_kelp", "Kelp Buoy (Lv 12–15)"],
     ["skiff_bluewater", "Bluewater Bank Buoy (Lv 16–19)"],
   ]],
@@ -1068,6 +1115,7 @@ const ZONE_GROUPS = [
     ["ocean_deep", "Deep Ocean (Lv 12–18)"],
   ]],
 ];
+const ISLAND_ROUTE_IDS = ["skiff_canopy", "isle_reef0", "isle_lantern1", "isle_wreck2", "isle_reef3", "isle_wreck4", "isle_lantern5"];
 let fishAssets = null;
 const BOX_VERTS = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
 const BOX_FACES = [[0,3,2,1],[4,5,6,7],[0,1,5,4],[3,7,6,2],[0,4,7,3],[1,2,6,5]];
@@ -1223,10 +1271,17 @@ async function loadZonesView() {
     $("zoneResetBtn").onclick = () => setIslandPool($("zoneSelect").value, defaultIslandPool($("zoneSelect").value, state.defaults));
   }
   if (!fishAssets) {
-    try { fishAssets = await fetch("fish-models.json?v=3").then((r) => r.json()); }
+    try { fishAssets = await fetch("fish-models.json?v=4").then((r) => r.json()); }
     catch { fishAssets = { models: {}, species: {} }; }
   }
   renderZonesView();
+}
+// The game only takes a whole list for a zone it has reported (the Worker checks slot 1 in the defaults).
+function zoneNote(zoneId) {
+  if (ISLAND_ROUTE_IDS.includes(zoneId)) return "Fallback list: boat casts near the island, the Index and rebirth hints. Casts from the island use its Beach & Dock and Pier lists.";
+  if (/_(beach|pier)$/.test(zoneId) && !(state.defaults.FishConfig && ("SectionSpawnWeights." + zoneId + "[1].Weight") in state.defaults.FishConfig))
+    return "Not reported by the game yet: edits to this list are only kept after a Studio playtest of the new draft and Pull from Roblox.";
+  return "";
 }
 function renderZonesView() {
   const zoneId = $("zoneSelect").value || ZONE_GROUPS[0][1][0][0];
@@ -1235,6 +1290,7 @@ function renderZonesView() {
   const inPool = new Set(pool.map((e) => e.SpeciesId));
   const totalW = pool.reduce((s, e) => s + (Number(e.Weight) || 0), 0);
   $("zonePoolCount").textContent = pool.length + (fixed ? " species · weights only" : " species");
+  $("zoneNote").textContent = zoneNote(zoneId);
 
   const poolBox = $("zonePoolList");
   poolBox.replaceChildren();
