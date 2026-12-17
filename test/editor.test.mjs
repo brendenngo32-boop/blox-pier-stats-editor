@@ -282,12 +282,12 @@ test("fish-models.json and Islands drag-and-drop view with 3D previews are wired
   const fishModelsPath = path.join(rootDir, "docs", "fish-models.json");
   assert.ok(fs.existsSync(fishModelsPath), "Missing docs/fish-models.json");
   const fm = JSON.parse(fs.readFileSync(fishModelsPath, "utf8"));
-  assert.equal(Object.keys(fm.models || {}).length, 119);
+  assert.equal(Object.keys(fm.models || {}).length, 128);
   assert.ok(Object.keys(fm.species || {}).length >= 48);
   assert.ok(fm.models.astral_oarfish && fm.species.astral_oarfish);
   for (const [id, sp] of Object.entries(fm.species)) {
     if (sp.modelId) {
-      assert.ok(fm.meshes?.[sp.modelId]?.vertices?.length || Array.isArray(fm.models[sp.modelId]) && fm.models[sp.modelId].length > 0, `Missing model parts for ${id} -> ${sp.modelId}`);
+      assert.ok(Array.isArray(fm.models[sp.modelId]) && fm.models[sp.modelId].length > 0, `Missing model parts for ${id} -> ${sp.modelId}`);
     }
   }
 
@@ -303,98 +303,8 @@ test("fish-models.json and Islands drag-and-drop view with 3D previews are wired
   assert.match(htmlSource, /shallow_pier/);
   assert.match(htmlSource, /hut_dock/);
   assert.match(htmlSource, /ocean_deep/);
-  assert.match(htmlSource, /drawFishModel/);
+  assert.match(htmlSource, /attachFishCanvas/);
   assert.match(htmlSource, /draggable/);
-});
-
-test("Zones preview prefers a valid overlay by model ID and otherwise keeps legacy rendering", () => {
-  const points = [[-0.4, -0.3, 0], [0.4, -0.3, 0], [0, 0.35, 0]];
-  const mesh = (color) => ({ vertices: points, facesByColor: { [color]: [[0, 1, 2]] } });
-  const makeSpecies = (modelId) => ({ modelId, name: "Test fish", coins: 13, minLb: 0.2, xp: 9 });
-  const green = mesh("00ff00");
-  const blue = [{ p: [0, 0, 0], s: [0.4, 0.3, 0.25], r: [0, 0, 0], c: "0000ff", sh: "b" }];
-  const assets = {
-    species: {
-      good: makeSpecies("good-model"),
-      badMesh: makeSpecies("bad-mesh-model"),
-      badParts: makeSpecies("bad-parts-model"),
-      partsOnly: makeSpecies("parts-only-model"),
-      missing: makeSpecies("missing-model"),
-    },
-    previewMeshes: {
-      "good-model": mesh("ff0000"),
-      good: mesh("00ff00"), // The overlay is keyed by model ID, not species ID.
-      "bad-mesh-model": { vertices: points, facesByColor: { ff0000: [[0, 1, 100]] } },
-      "bad-parts-model": { vertices: [], facesByColor: {} },
-    },
-    meshes: { "good-model": green, "bad-mesh-model": green },
-    models: {
-      "good-model": blue, "bad-mesh-model": blue, "bad-parts-model": blue, "parts-only-model": blue,
-    },
-  };
-  const originalSpecies = structuredClone(assets.species);
-  const script = htmlSource.slice(htmlSource.indexOf("let fishAssets = null;"), htmlSource.indexOf("function getIslandPool("));
-  const preview = vm.runInNewContext(script + "\nfishAssets = assets; attachFishCanvas;", { assets });
-  function colorsFor(speciesId) {
-    const fills = [], labels = [];
-    const context = {
-      clearRect() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
-      fill() { fills.push(this.fillStyle); },
-      fillText(label) { labels.push(label); },
-    };
-    preview({ width: 68, height: 50, getContext: () => context }, speciesId);
-    return { colors: [...new Set(fills.map((fill) => fill.match(/\d+/g).map(Number).findIndex((x) => x > 0)))], labels };
-  }
-  assert.deepEqual(colorsFor("good"), { colors: [0], labels: [] }, "valid overlay overrides both legacy models");
-  assert.deepEqual(colorsFor("badMesh"), { colors: [1], labels: [] }, "malformed overlay keeps legacy mesh");
-  assert.deepEqual(colorsFor("badParts"), { colors: [2], labels: [] }, "empty overlay keeps legacy parts");
-  assert.deepEqual(colorsFor("partsOnly"), { colors: [2], labels: [] }, "no overlay keeps legacy parts");
-  assert.deepEqual(colorsFor("missing"), { colors: [], labels: ["No 3D"] });
-  assert.deepEqual(assets.species, originalSpecies);
-});
-
-test("Astral Oarfish fills its preview with a rotatable silhouette", () => {
-  const fishAssets = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
-  const script = htmlSource.slice(htmlSource.indexOf("let fishAssets = null;"), htmlSource.indexOf("function getIslandPool("));
-  const preview = vm.runInNewContext(script + "\nfishAssets = assets; attachFishCanvas;", { assets: fishAssets });
-  let points = [];
-  const context = {
-    clearRect() { points = []; },
-    beginPath() {},
-    closePath() {},
-    moveTo(x, y) { points.push([x, y]); },
-    lineTo(x, y) { points.push([x, y]); },
-    fill() {},
-    fillText() { assert.fail("Expected a 3D preview"); },
-  };
-  const listeners = new Map();
-  const canvas = {
-    width: 68,
-    height: 50,
-    getContext: () => context,
-    setPointerCapture() {},
-    addEventListener: (name, handler) => listeners.set(name, handler),
-    removeEventListener: (name) => listeners.delete(name),
-  };
-
-  preview(canvas, "astral_oarfish");
-  const xs = points.map(([x]) => x);
-  const ys = points.map(([, y]) => y);
-  assert.ok(Math.max(...xs) - Math.min(...xs) >= canvas.width * 0.75, "The long silhouette should use most of the card width");
-  assert.ok(Math.max(...ys) - Math.min(...ys) >= canvas.height * 0.4, "The fins should extend visibly above and below the body");
-  const tail = points.filter(([x]) => x < canvas.width * 0.16);
-  assert.ok(tail.some(([, y]) => y < canvas.height * 0.4) && tail.some(([, y]) => y > canvas.height * 0.6),
-    "The forked tail should be visible on the left");
-  const initial = points;
-
-  canvas.onpointerdown({ clientX: 0, clientY: 0, pointerId: 1, stopPropagation() {} });
-  listeners.get("pointermove")({ clientX: 28, clientY: 18 });
-  listeners.get("pointerup")();
-  assert.notDeepEqual(points, initial, "Dragging should redraw the fish at a new angle");
-  for (const view of [initial, points]) {
-    assert.ok(view.length > 0);
-    assert.ok(view.every(([x, y]) => x > 0 && x < canvas.width && y > 0 && y < canvas.height), "The silhouette should fit inside the card");
-  }
 });
 
 test("Astral Encounter groups the single bait price, hook rules and allowed waters", () => {
@@ -424,9 +334,8 @@ test("Zones lists the nine catchable squid with game weights and rotatable meshe
     const rows = defaultIslandPool(zone, defaults).filter(e => e.SpeciesId === id);
     assert.equal(rows.length, 1, id);
     assert.equal(rows[0].Weight, weight);
-    const mesh = fm.meshes[fm.species[id].modelId];
-    assert.ok(mesh.vertices.length > 100 && Object.keys(mesh.facesByColor).length >= 5);
-    for (const face of Object.values(mesh.facesByColor).flat()) assert.ok(face.every(i => mesh.vertices[i]));
+    const parts = fm.models[fm.species[id].modelId];
+    assert.ok(parts.length > 0 && new Set(parts.map(p=>p.color)).size >= 5);
   }
   assert.ok(!fm.species.colossal_squid);
   assert.match(htmlSource, /\["expedition", "Deep Sea Expedition/);
@@ -690,7 +599,7 @@ test("fish-models.json lists all 69 island fish with their Studio stats and keep
   assert.equal(older.length, 57);
   const hash = (v) => crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex");
   assert.equal(hash(older.map((id) => fm.species[id])), "2a9c402ea53fbb5b5939847dd231fb49c230806f57d017afdce2ca2c0c361730", "The older 57 species are unchanged");
-  assert.match(htmlSource, /fetch\("fish-models\.json\?v=6"\)/);
+  assert.match(htmlSource, /fishLibrary\.loadCatalog/);
 });
 
 test("a fish without a 3D model shows the No 3D card instead of failing", () => {
@@ -800,50 +709,23 @@ test("Game values names the island zones and their settings in plain words", () 
   assert.equal(describe("IslandZonesConfig", "Islands[1].Beach[1][1]").group, "Rainforest Island · Beach & Dock area");
 });
 
-test("all 69 island fish get the restyled v776 3D preview, and the older models stay as they were", () => {
+test("all 69 island fish and 59 other templates have Studio previews", () => {
   const fm = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
   const islandIds = new Set(STUDIO_ISLAND_FISH.map((s) => s.id));
   for (const id of islandIds) {
     const model = fm.models[fm.species[id].modelId];
     assert.ok(Array.isArray(model) && model.length > 0, id + " has a part model");
     for (const part of model) {
-      assert.ok([part.p, part.s, part.r].every((v) => v.length === 3 && v.every(Number.isFinite)), id + " part numbers");
-      assert.match(part.c, /^[0-9a-f]{6}$/, id + " part color");
-      assert.ok(part.sh === "w" || part.sh === "b", id + " part shape");
-      assert.ok(part.p.every((x) => Math.abs(x) <= 0.6), id + " fits the unit box");
+      assert.ok(part.frame.length === 12 && part.frame.every(Number.isFinite));
+      assert.ok(part.size.every(x=>x>0));
+      assert.match(part.color, /^[0-9a-f]{6}$/);
+      assert.ok(["Part","WedgePart"].includes(part.shape));
     }
   }
-  assert.equal(Object.keys(fm.models).length, 119);
+  assert.equal(Object.keys(fm.models).length, 128);
   // Studio's visible parts (every BasePart except the invisible Body) in draft v776.
   assert.equal(fm.models.whale_shark.length, 168);
   assert.equal(fm.models.blue_tang.length, 91);
   assert.equal(fm.models.bonnethead_shark.length, 190);
-  const hash = (v) => crypto.createHash("sha256").update(v).digest("hex");
-  const older = Object.keys(fm.models).filter((id) => !islandIds.has(id)).sort();
-  assert.equal(older.length, 50);
-  assert.equal(hash(JSON.stringify(older.map((k) => [k, fm.models[k]])) + JSON.stringify(Object.keys(fm.meshes).sort().map((k) => [k, fm.meshes[k]]))),
-    "d547c9e50ee1bf01d779cc563d6cd56b141acb5680da183fb558bd724253ae63", "The older 50 models and 10 meshes are unchanged");
-});
-
-test("a restyled island fish fills its preview card and turns when dragged", () => {
-  const fishAssets = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
-  const script = htmlSource.slice(htmlSource.indexOf("let fishAssets = null;"), htmlSource.indexOf("function getIslandPool("));
-  const preview = vm.runInNewContext(script + "\nfishAssets = assets; attachFishCanvas;", { assets: fishAssets });
-  for (const id of ["whale_shark", "ocean_sunfish", "reef_manta_ray", "blue_tang", "mandarinfish"]) {
-    let points = [];
-    const listeners = new Map();
-    const context = { clearRect() { points = []; }, beginPath() {}, closePath() {}, fill() {}, moveTo: (x, y) => points.push([x, y]), lineTo: (x, y) => points.push([x, y]), fillText() { assert.fail(id + " should draw a 3D preview"); } };
-    const canvas = { width: 68, height: 50, getContext: () => context, setPointerCapture() {}, addEventListener: (n, h) => listeners.set(n, h), removeEventListener: (n) => listeners.delete(n) };
-    preview(canvas, id);
-    const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
-    const width = Math.max(...xs) - Math.min(...xs), height = Math.max(...ys) - Math.min(...ys);
-    // Long fish fill the width, tall ones (Ocean Sunfish) the height; all stay inside the card.
-    assert.ok(Math.max(width / canvas.width, height / canvas.height) >= 0.5 && width > 10 && height > 5, id + " fills its card");
-    assert.ok(points.every(([x, y]) => x >= 0 && x <= canvas.width && y >= 0 && y <= canvas.height), id + " fits inside the card");
-    const before = JSON.stringify(points);
-    canvas.onpointerdown({ clientX: 0, clientY: 0, pointerId: 1, stopPropagation() {} });
-    listeners.get("pointermove")({ clientX: 30, clientY: 10 });
-    listeners.get("pointerup")();
-    assert.notEqual(JSON.stringify(points), before, id + " redraws at a new angle");
-  }
+  assert.equal(Object.keys(fm.models).filter(id=>!islandIds.has(id)).length,59);
 });

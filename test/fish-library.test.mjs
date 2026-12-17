@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const catalog=JSON.parse(fs.readFileSync('docs/fish-models.json'));
+test('both views load the same 128 Studio models without overrides',()=>{
+  assert.equal(Object.keys(catalog.models).length,128);
+  assert.ok(!catalog.previewMeshes);
+  for(const path of ['docs/index.html','docs/fish-viewer/index.html']){
+    const page=fs.readFileSync(path,'utf8');
+    assert.match(page,/fish-library\.mjs/);
+    assert.doesNotMatch(page,/\.glb\?v=/);
+  }
+});
+import { triangles } from '../docs/fish-geometry.mjs';
+
+test('every Studio template produces finite, complete triangles with colors',()=>{
+  let total = 0;
+  for (const [id,parts] of Object.entries(catalog.models)) {
+    const {positions,colors} = triangles(parts);
+    assert.ok(positions.every(Number.isFinite),id);
+    assert.equal(positions.length,9*colors.length,id);
+    assert.ok(colors.length && colors.every(c=>/^[0-9a-f]{6}$/.test(c)),id);
+    total += parts.length;
+  }
+  assert.equal(total,13006);
+  assert.equal(catalog.models.astral_oarfish.filter(p=>p.mesh).length,21);
+  assert.equal(triangles(catalog.models.atlantic_spadefish).colors.length,996);
+});
+
+test('rotated Studio wedges share exact seam vertices with adjacent blocks',()=>{
+  const shape={size:[2,2,2],frame:[2,3,4,0,-1,0,1,0,0,0,0,1],color:'ffffff'};
+  const vertices=part=>{
+    const {positions}=triangles([part]);
+    return new Set(Array.from({length:positions.length/3},(_,i)=>positions.slice(3*i,3*i+3).join(',')));
+  };
+  const wedge=vertices({...shape,shape:'WedgePart'});
+  const block=vertices({...shape,shape:'Part',frame:[4,...shape.frame.slice(1)]});
+  assert.equal(wedge.size,6);
+  assert.equal([...wedge].filter(x=>block.has(x)).length,4);
+  assert.ok(wedge.has('1,2,5') && !wedge.has('1,2,3'));
+});
