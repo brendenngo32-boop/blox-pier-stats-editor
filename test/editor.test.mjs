@@ -57,7 +57,7 @@ function loadIndexHelpers() {
   const idx = mainScript.indexOf("function renderNav()");
   assert.ok(idx > 0, "Expected function renderNav() in docs/index.html");
   const headScript = mainScript.slice(0, idx);
-  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor, formatListSource, defaultIslandPool, robuxStatus: typeof robuxStatus === 'function' ? robuxStatus : undefined, playerSummary: typeof playerSummary === 'function' ? playerSummary : undefined, playerFieldLabel: typeof playerFieldLabel === 'function' ? playerFieldLabel : undefined };`, ctx);
+  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor, formatListSource, defaultIslandPool, robuxStatus: typeof robuxStatus === 'function' ? robuxStatus : undefined, playerSummary: typeof playerSummary === 'function' ? playerSummary : undefined, playerFieldLabel: typeof playerFieldLabel === 'function' ? playerFieldLabel : undefined, todoOrder: typeof todoOrder === 'function' ? todoOrder : undefined, todoSummary: typeof todoSummary === 'function' ? todoSummary : undefined };`, ctx);
   return ctx.__exports;
 }
 
@@ -729,4 +729,33 @@ test("all 69 island fish and 59 other templates have Studio previews", () => {
   assert.equal(fm.models.blue_tang.length, 91);
   assert.equal(fm.models.bonnethead_shark.length, 190);
   assert.equal(Object.keys(fm.models).filter(id=>!islandIds.has(id)).length,59);
+});
+
+// ---------- 2026-12-17 to-do list ----------
+
+test("the site has a To-do tab with an add box, a list and a Clear done button", () => {
+  assert.match(htmlSource, /data-view="todos"[^>]*>To-do<\/button>/);
+  assert.match(htmlSource, /<section class="view" id="todosView" hidden>/);
+  assert.match(htmlSource, /id="todoInput"/);
+  assert.match(htmlSource, /id="todoAdd"/);
+  assert.match(htmlSource, /id="todoList"/);
+  assert.match(htmlSource, /id="todoClearDone"/);
+  assert.match(htmlSource, /api\("\/api\/todos"/);
+});
+
+test("to-do tasks still to do come first in the order added, struck-out ones drop to the bottom", () => {
+  const { todoOrder, todoSummary } = loadIndexHelpers();
+  assert.equal(typeof todoOrder, "function");
+  const items = [
+    { id: "a", text: "A", done: true, created: "2026-12-17T10:00:00Z", doneAt: "2026-12-17T10:05:00Z" },
+    { id: "b", text: "B", done: false, created: "2026-12-17T10:01:00Z", doneAt: null },
+    { id: "c", text: "C", done: true, created: "2026-12-17T10:02:00Z", doneAt: "2026-12-17T10:09:00Z" },
+    { id: "d", text: "D", done: false, created: "2026-12-17T10:03:00Z", doneAt: null },
+  ];
+  // Newest-finished done task sits right under the open ones.
+  assert.deepEqual(todoOrder(items).map((i) => i.id), ["b", "d", "c", "a"]);
+  assert.deepEqual(items.map((i) => i.id), ["a", "b", "c", "d"], "sorting must not change the original list");
+  assert.equal(todoSummary(items), "2 to do · 2 done");
+  assert.equal(todoSummary([]), "Nothing on the list");
+  assert.equal(todoSummary([items[1]]), "1 to do");
 });

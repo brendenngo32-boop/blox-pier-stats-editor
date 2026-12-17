@@ -462,3 +462,79 @@ test("the online editor has no local-only Settings route left", async () => {
     assert.equal(r.status, 404);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+// ---------- 2026-12-17 to-do list (saved in the website's database) ----------
+
+test("to-do list: add, strike out, undo, delete and clear done tasks, saved for every device", async (t) => {
+  const db = createMemoryD1();
+  const env = makeEnv(auth, db);
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = robloxFetchStub([]);
+  const call = (method, body, token = auth.token) => worker.fetch(new Request("https://worker.test/api/todos", {
+    method,
+    headers: Object.assign({ "Content-Type": "application/json" }, token ? { Authorization: "Bearer " + token } : {}),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }), env);
+  const ok = async (method, body) => { const r = await call(method, body); assert.equal(r.status, 200); return r.json(); };
+
+  // Signed-out visitors can't read or change it.
+  assert.equal((await call("GET", undefined, null)).status, 401);
+  assert.equal((await call("POST", { action: "add", text: "x" }, null)).status, 401);
+
+  assert.deepEqual((await ok("GET")).items, []);
+
+  const a = await ok("POST", { action: "add", text: "  Retune shark HP  " });
+  assert.equal(a.items.length, 1);
+  assert.equal(a.items[0].text, "Retune shark HP");
+  assert.equal(a.items[0].done, false);
+  assert.ok(a.items[0].id && a.items[0].created);
+  const b = await ok("POST", { action: "add", text: "Add potion icons" });
+  const [shark, potion] = b.items;
+  assert.equal(potion.text, "Add potion icons");
+
+  // A fresh read (another device) sees the same list.
+  assert.deepEqual((await ok("GET")).items.map((i) => i.text), ["Retune shark HP", "Add potion icons"]);
+
+  // Strike out, then undo.
+  const done = await ok("POST", { action: "toggle", id: shark.id, done: true });
+  assert.equal(done.items.find((i) => i.id === shark.id).done, true);
+  assert.ok(done.items.find((i) => i.id === shark.id).doneAt);
+  const undone = await ok("POST", { action: "toggle", id: shark.id, done: false });
+  assert.equal(undone.items.find((i) => i.id === shark.id).done, false);
+  assert.equal(undone.items.find((i) => i.id === shark.id).doneAt, null);
+
+  // Delete one task.
+  const del = await ok("POST", { action: "delete", id: potion.id });
+  assert.deepEqual(del.items.map((i) => i.text), ["Retune shark HP"]);
+
+  // Clear done removes only struck-out tasks.
+  await ok("POST", { action: "add", text: "Keep me" });
+  await ok("POST", { action: "toggle", id: shark.id, done: true });
+  const cleared = await ok("POST", { action: "clear-done" });
+  assert.deepEqual(cleared.items.map((i) => i.text), ["Keep me"]);
+
+  // To-do changes stay out of History.
+  assert.equal(db._logs.length, 0);
+});
+
+test("to-do list rejects empty, too-long and unknown requests", async (t) => {
+  const db = createMemoryD1();
+  const env = makeEnv(auth, db);
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = robloxFetchStub([]);
+  const post = (body) => worker.fetch(new Request("https://worker.test/api/todos", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + auth.token, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }), env);
+
+  assert.equal((await post({ action: "add", text: "   " })).status, 400);
+  assert.equal((await post({ action: "add", text: 42 })).status, 400);
+  assert.equal((await post({ action: "add", text: "x".repeat(501) })).status, 400);
+  assert.equal((await post({ action: "toggle", id: "nope", done: true })).status, 404);
+  assert.equal((await post({ action: "delete", id: "nope" })).status, 404);
+  assert.equal((await post({ action: "explode" })).status, 400);
+  assert.equal(db._kv.get("todos"), undefined);
+});

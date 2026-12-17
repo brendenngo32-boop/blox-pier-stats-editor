@@ -192,6 +192,47 @@ async function sha256(text) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// ---------- to-do list ----------
+// One shared list for the signed-in editors, kept in D1 so every device sees it. Each change is a
+// small action on the stored list (not a whole-list overwrite), so two open tabs don't undo each other.
+// To-do changes are not game edits, so they stay out of History.
+
+const TODO_MAX_TEXT = 500;
+const TODO_MAX_ITEMS = 500;
+
+async function readTodos(env) {
+  const items = await kvGet(env, "todos", []);
+  return Array.isArray(items) ? items : [];
+}
+async function changeTodos(env, b, email) {
+  const items = await readTodos(env);
+  const action = b && b.action;
+  const find = () => {
+    const item = items.find((i) => i.id === b.id);
+    if (!item) throw new HttpError(404, "That task is gone. Refresh the list.");
+    return item;
+  };
+  if (action === "add") {
+    const text = typeof b.text === "string" ? b.text.trim() : "";
+    if (!text) throw new HttpError(400, "Type a task first.");
+    if (text.length > TODO_MAX_TEXT) throw new HttpError(400, `Keep a task under ${TODO_MAX_TEXT} characters.`);
+    if (items.length >= TODO_MAX_ITEMS) throw new HttpError(400, `The list is full (${TODO_MAX_ITEMS} tasks). Clear some done tasks first.`);
+    items.push({ id: crypto.randomUUID(), text, done: false, created: new Date().toISOString(), doneAt: null, by: email });
+  } else if (action === "toggle") {
+    const item = find();
+    item.done = b.done === true;
+    item.doneAt = item.done ? new Date().toISOString() : null;
+  } else if (action === "delete") {
+    items.splice(items.indexOf(find()), 1);
+  } else if (action === "clear-done") {
+    for (let i = items.length - 1; i >= 0; i--) if (items[i].done) items.splice(i, 1);
+  } else {
+    throw new HttpError(400, "Unknown to-do action");
+  }
+  await kvSet(env, "todos", items);
+  return { ok: true, items };
+}
+
 // ---------- Roblox Open Cloud ----------
 
 async function roblox(env, method, endpoint, body) {
@@ -372,6 +413,8 @@ async function handle(request, env) {
 
   if (!path.startsWith("/api/")) throw new HttpError(404, "Not found");
   const user = await currentUser(request, env);
+  if (request.method === "GET" && path === "/api/todos") return { items: await readTodos(env) };
+  if (request.method === "POST" && path === "/api/todos") return await changeTodos(env, await body(), user.email);
   const defaultsInfo = await getDefaults(env);
   const defaults = defaultsInfo.values;
 

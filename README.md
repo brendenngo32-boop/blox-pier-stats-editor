@@ -1,6 +1,6 @@
 # Blox Pier Stats Editor
 
-A website for changing Blox Pier's game values (prices, fish stats, XP curves, rebirths, Robux pass and product settings, shark health, odds and so on) without editing scripts. It also has Zones, Players and Leaderboards pages.
+A website for changing Blox Pier's game values (prices, fish stats, XP curves, rebirths, Robux pass and product settings, shark health, odds and so on) without editing scripts. It also has Zones, Players, Leaderboards and To-do pages.
 
 **Open it:** https://brendenngo32-boop.github.io/blox-pier-stats-editor/docs/ and sign in with an allowed Google account.
 
@@ -13,6 +13,7 @@ This is the only editor. The old local version that ran on your PC was retired o
 - **Zones:** drag fish in and out of each area's spawn pool.
 - **Players:** look up a save, see a summary (coins, levels, rebirths, Paragon, Trophy Bait, Robux purchases) and edit any field. Every save needs a reason. Editing is blocked while the player is in Blox Pier.
 - **Leaderboards:** change or remove an entry, with a reason.
+- **To-do:** a shared task list. Type a task and press Enter, tick it to strike it out (tick again to undo), ✕ deletes one and **Clear done** removes every struck-out task. It's saved on the website, so every device and signed-in editor sees the same list. To-do changes don't go in History.
 - **History:** every edit, draft, publish, player save and leaderboard change, newest first.
 
 ## Send changes to the game

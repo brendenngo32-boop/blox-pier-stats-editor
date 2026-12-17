@@ -123,6 +123,20 @@
   .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
   .bar input[type=search], .bar select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--paper); }
   .bar input[type=search] { flex: 1; min-width: 220px; max-width: 420px; }
+  .todo-wrap { max-width: 760px; margin: 0 auto; }
+  .todo-add { display: flex; gap: 8px; margin-bottom: 12px; }
+  .todo-add input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--paper); }
+  .todo-head { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+  .todo-list { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .todo-list:empty { display: none; }
+  .todo-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid #f1ece1; }
+  .todo-item:last-child { border-bottom: 0; }
+  .todo-item input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--teal); flex-shrink: 0; cursor: pointer; }
+  .todo-item label { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+  .todo-item.done label { text-decoration: line-through; color: var(--muted); }
+  .todo-item .when { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .todo-item button.x { border: 0; background: transparent; color: var(--muted); padding: 4px 8px; font-size: 15px; line-height: 1; }
+  .todo-item button.x:hover { color: var(--warn); background: #fbeee6; }
   table.board { width: 100%; border-collapse: collapse; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   table.board th, table.board td { padding: 8px 12px; border-bottom: 1px solid #f1ece1; text-align: left; }
   table.board th { background: var(--cream); color: var(--muted); font-weight: 600; font-size: 12px; }
@@ -205,7 +219,7 @@
 <body>
 <header>
   <h1>Blox Pier <span>Stats Editor</span></h1>
-  <div class="tabs" role="tablist"><button class="on" data-view="values">Game values</button><button data-view="zones">Zones</button><button data-view="players">Players</button><button data-view="boards">Leaderboards</button></div>
+  <div class="tabs" role="tablist"><button class="on" data-view="values">Game values</button><button data-view="zones">Zones</button><button data-view="players">Players</button><button data-view="boards">Leaderboards</button><button data-view="todos">To-do</button></div>
   <a href="fish-viewer/" style="color:#8fd8d0;text-decoration:none;font-size:13px;font-weight:600;border:1px solid rgba(255,255,255,.3);padding:6px 11px;border-radius:999px;">3D Fish Inspector ↗</a>
   <span class="pill values-only" id="robloxPill">Checking Roblox…</span>
   <span class="spacer"></span>
@@ -277,6 +291,17 @@
   </div>
   <p class="note">The game re-sends a player's score from their save whenever they catch a fish. To keep someone off a board for good, also reset <b>Records</b> in their save on the Players page.</p>
   <div id="boardOut"></div>
+</section>
+<section class="view" id="todosView" hidden>
+  <div class="todo-wrap">
+    <form class="todo-add" id="todoForm" autocomplete="off">
+      <input type="text" id="todoInput" maxlength="500" placeholder="Add something that needs doing, then press Enter" aria-label="New task">
+      <button class="primary" id="todoAdd" type="submit">Add</button>
+    </form>
+    <div class="todo-head"><span id="todoCount" aria-live="polite"></span><span class="spacer"></span><button id="todoClearDone" disabled>Clear done</button></div>
+    <ul class="todo-list" id="todoList"></ul>
+    <div id="todoEmpty" class="empty">Loading…</div>
+  </div>
 </section>
 <div id="tip" role="tooltip" hidden></div>
 <footer><span id="changeCount">No changes</span><span class="msg" id="msg"></span><span class="spacer"></span><span id="listSource" style="opacity:.75"></span></footer>
@@ -745,6 +770,17 @@ function playerSummary(save) {
     { label: "Robux purchases", value: (Array.isArray(v.ProcessedReceipts) ? v.ProcessedReceipts.length : 0) + " recorded" },
   ];
 }
+// To-do: tasks still to do first, in the order they were added; struck-out tasks below, newest finished first.
+function todoOrder(items) {
+  const open = items.filter((i) => !i.done);
+  const done = items.filter((i) => i.done).sort((a, b) => String(b.doneAt || "").localeCompare(String(a.doneAt || "")));
+  return open.concat(done);
+}
+function todoSummary(items) {
+  if (!items.length) return "Nothing on the list";
+  const done = items.filter((i) => i.done).length, open = items.length - done;
+  return open + " to do" + (done ? " · " + done + " done" : "");
+}
 function formatListSource(info){
  if(info&&info.source==="game")return`Value list from the live game (place v${info.placeVersion}, ${new Date(info.updated).toLocaleString()})`;
  if(info&&info.source==="studio")return`Value list from Studio playtest (${new Date(info.updated).toLocaleString()})`;
@@ -1044,6 +1080,8 @@ function showView(v) {
   $("zonesView").hidden = v !== "zones";
   $("playersView").hidden = v !== "players";
   $("boardsView").hidden = v !== "boards";
+  $("todosView").hidden = v !== "todos";
+  if (v === "todos") loadTodos();
   if (v === "zones") loadZonesView();
   if (v === "boards" && !$("boardSelect").options.length) loadBoards();
   if (v === "players") $("playerQuery").focus();
@@ -1458,6 +1496,47 @@ async function boardAction(row, action) {
 }
 $("boardSelect").onchange = () => openBoard($("boardSelect").value);
 $("boardReload").onclick = () => board.id && openBoard(board.id);
+
+// ---------- to-do list (saved on the website, so every device sees the same list) ----------
+let todos = [];
+function renderTodos() {
+  const list = todoOrder(todos);
+  $("todoCount").textContent = todoSummary(todos);
+  $("todoClearDone").disabled = !todos.some((i) => i.done);
+  $("todoEmpty").hidden = list.length > 0;
+  $("todoEmpty").textContent = "Nothing on the list yet. Add the first task above.";
+  $("todoList").innerHTML = list.map((i) => {
+    const when = i.done && i.doneAt ? "Done " + new Date(i.doneAt).toLocaleDateString() : "";
+    return `<li class="todo-item${i.done ? " done" : ""}"><input type="checkbox" id="todo-${esc(i.id)}" data-id="${esc(i.id)}"${i.done ? " checked" : ""}>` +
+      `<label for="todo-${esc(i.id)}">${esc(i.text)}</label><span class="when">${esc(when)}</span>` +
+      `<button class="x" type="button" data-del="${esc(i.id)}" title="Delete task" aria-label="Delete task">✕</button></li>`;
+  }).join("");
+  $("todoList").querySelectorAll("input[data-id]").forEach((c) => (c.onchange = () => todoChange({ action: "toggle", id: c.dataset.id, done: c.checked })));
+  $("todoList").querySelectorAll("button[data-del]").forEach((b) => (b.onclick = () => {
+    const item = todos.find((i) => i.id === b.dataset.del);
+    if (item && confirm(`Delete "${item.text}"?`)) todoChange({ action: "delete", id: item.id });
+  }));
+}
+async function loadTodos() {
+  try { todos = (await api("/api/todos")).items || []; renderTodos(); }
+  catch (e) { $("todoList").innerHTML = ""; $("todoEmpty").hidden = false; $("todoEmpty").textContent = "Could not load the to-do list: " + e.message; }
+}
+async function todoChange(body) {
+  try { todos = (await api("/api/todos", body)).items || []; renderTodos(); return true; }
+  catch (e) { alert(e.message); loadTodos(); return false; }
+}
+$("todoForm").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const text = $("todoInput").value.trim();
+  if (!text) { $("todoInput").focus(); return; }
+  $("todoAdd").disabled = true;
+  if (await todoChange({ action: "add", text })) $("todoInput").value = "";
+  $("todoAdd").disabled = false; $("todoInput").focus();
+};
+$("todoClearDone").onclick = () => {
+  const n = todos.filter((i) => i.done).length;
+  if (n && confirm(`Remove ${n} done task${n === 1 ? "" : "s"}?`)) todoChange({ action: "clear-done" });
+};
 
 async function loadEditor() {
   try {
