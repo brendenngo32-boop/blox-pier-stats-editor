@@ -538,3 +538,46 @@ test("to-do list rejects empty, too-long and unknown requests", async (t) => {
   assert.equal((await post({ action: "explode" })).status, 400);
   assert.equal(db._kv.get("todos"), undefined);
 });
+
+// ---------- 2026-12-17 fish rarity from the website ----------
+
+test("POST /api/overrides keeps a fish rarity only when it is one of the six game rarities", async (t) => {
+  const db = createMemoryD1();
+  const env = makeEnv(auth, db);
+  db._kv.set("defaults", JSON.stringify({
+    values: {
+      FishConfig: {
+        "Species.pinfish.Rarity": "Common",
+        "Species.tarpon.Rarity": "Epic",
+        "Species.wahoo.Rarity": "Rare",
+        "Species.pinfish.DisplayName": "Pinfish",
+        "Species.pinfish.BaseCoins": 12,
+      },
+    },
+    source: "game", placeVersion: 30, hash: "h", updated: "2026-12-01T00:00:00.000Z",
+  }));
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("securetoken@system.gserviceaccount.com")) return jsonResponse({ keys: [auth.jwk] }, 200, { "cache-control": "max-age=3600" });
+    throw new Error("Unexpected fetch: " + url);
+  };
+  const res = await worker.fetch(new Request("https://worker.test/api/overrides", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + auth.token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      overrides: {
+        FishConfig: {
+          "Species.pinfish.Rarity": "Mythic",
+          "Species.tarpon.Rarity": "Ultra",
+          "Species.wahoo.Rarity": "rare",
+          "Species.pinfish.DisplayName": "Epic",
+          "Species.pinfish.BaseCoins": 20,
+        },
+      },
+    }),
+  }), env);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.overrides, { FishConfig: { "Species.pinfish.Rarity": "Mythic", "Species.pinfish.BaseCoins": 20 } });
+});

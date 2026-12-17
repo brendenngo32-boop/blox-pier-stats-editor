@@ -154,6 +154,10 @@ function cleanSpawnPool(defaults, p, v) {
   return cleaned.length ? cleaned : null;
 }
 
+// The only text values the game accepts: a fish's rarity (LiveConfig.RARITIES in Studio).
+export const FISH_RARITIES = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"];
+const isRarityPath = (mod, p) => mod === "FishConfig" && /^Species\.[A-Za-z0-9_]+\.Rarity$/.test(p);
+
 function cleanOverrides(defaults, input) {
   const out = {};
   for (const [mod, entries] of Object.entries(input || {})) {
@@ -167,6 +171,7 @@ function cleanOverrides(defaults, input) {
       const d = defaults[mod][p];
       if (d === undefined || typeof d !== typeof v) continue;
       if (typeof v === "number" && !Number.isFinite(v)) continue;
+      if (typeof v === "string" && !(isRarityPath(mod, p) && FISH_RARITIES.includes(v))) continue;
       if (v === d) continue;
       (out[mod] = out[mod] || {})[p] = v;
     }

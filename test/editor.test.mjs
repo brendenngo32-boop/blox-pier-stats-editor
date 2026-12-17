@@ -57,7 +57,7 @@ function loadIndexHelpers() {
   const idx = mainScript.indexOf("function renderNav()");
   assert.ok(idx > 0, "Expected function renderNav() in docs/index.html");
   const headScript = mainScript.slice(0, idx);
-  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor, formatListSource, defaultIslandPool, robuxStatus: typeof robuxStatus === 'function' ? robuxStatus : undefined, playerSummary: typeof playerSummary === 'function' ? playerSummary : undefined, playerFieldLabel: typeof playerFieldLabel === 'function' ? playerFieldLabel : undefined, todoOrder: typeof todoOrder === 'function' ? todoOrder : undefined, todoSummary: typeof todoSummary === 'function' ? todoSummary : undefined };`, ctx);
+  vm.runInNewContext(`${headScript}\nthis.__exports = { SECTIONS, sectionName, families, classify, describe, human, splitPath, GROUP_INFO, infoFor, formatListSource, defaultIslandPool, robuxStatus: typeof robuxStatus === 'function' ? robuxStatus : undefined, playerSummary: typeof playerSummary === 'function' ? playerSummary : undefined, playerFieldLabel: typeof playerFieldLabel === 'function' ? playerFieldLabel : undefined, todoOrder: typeof todoOrder === 'function' ? todoOrder : undefined, todoSummary: typeof todoSummary === 'function' ? todoSummary : undefined, FISH_RARITIES: typeof FISH_RARITIES !== 'undefined' ? FISH_RARITIES : undefined, rarityChange: typeof rarityChange === 'function' ? rarityChange : undefined, speciesIdOf: typeof speciesIdOf === 'function' ? speciesIdOf : undefined };`, ctx);
   return ctx.__exports;
 }
 
@@ -758,4 +758,39 @@ test("to-do tasks still to do come first in the order added, struck-out ones dro
   assert.equal(todoSummary(items), "2 to do · 2 done");
   assert.equal(todoSummary([]), "Nothing on the list");
   assert.equal(todoSummary([items[1]]), "1 to do");
+});
+
+// ---------- 2026-12-17 fish rarity + models in Fish species & spawns ----------
+
+test("defaults.json lists a rarity for every fish, using only the six game rarities", () => {
+  const fc = defaults.FishConfig;
+  const ids = [...new Set(Object.keys(fc).filter((k) => /^Species\.[^.]+\.BaseCoins$/.test(k)).map((k) => k.split(".")[1]))];
+  assert.ok(ids.length > 100);
+  const allowed = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"];
+  for (const id of ids) assert.ok(allowed.includes(fc["Species." + id + ".Rarity"]), id + " has no valid rarity");
+  const text = Object.entries(defaults).flatMap(([m, v]) => Object.entries(v).filter(([p, x]) => typeof x === "string").map(([p]) => m + " " + p));
+  assert.ok(text.every((t) => /^FishConfig Species\.[^.]+\.Rarity$/.test(t)), "only fish rarities may be text");
+});
+
+test("picking a new rarity also moves the fish's Fight Tier, and picking the old one puts both back", () => {
+  const { rarityChange, FISH_RARITIES } = loadIndexHelpers();
+  assert.deepEqual([...FISH_RARITIES], ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"]);
+  const fish = { "Species.pinfish.Rarity": "Common", "Species.pinfish.FightTier": 1, "Species.odd.Rarity": "Rare", "Species.odd.FightTier": 4 };
+  assert.deepEqual({ ...rarityChange(fish, "pinfish", "Epic") }, { "Species.pinfish.Rarity": "Epic", "Species.pinfish.FightTier": 5 });
+  assert.deepEqual({ ...rarityChange(fish, "pinfish", "Mythic") }, { "Species.pinfish.Rarity": "Mythic", "Species.pinfish.FightTier": 8 });
+  assert.deepEqual({ ...rarityChange(fish, "pinfish", "Common") }, { "Species.pinfish.Rarity": "Common", "Species.pinfish.FightTier": 1 });
+  // A fish with a hand-picked tier gets that tier back when its rarity goes back to the default.
+  assert.deepEqual({ ...rarityChange(fish, "odd", "Legendary") }, { "Species.odd.Rarity": "Legendary", "Species.odd.FightTier": 7 });
+  assert.deepEqual({ ...rarityChange(fish, "odd", "Rare") }, { "Species.odd.Rarity": "Rare", "Species.odd.FightTier": 4 });
+  assert.equal(rarityChange(fish, "pinfish", "Ultra"), null);
+});
+
+test("each fish's settings group knows which fish it is, and its rarity row is labelled Rarity", () => {
+  const { speciesIdOf, describe } = loadIndexHelpers();
+  assert.equal(speciesIdOf("FishConfig", "Species.giant_squid.Rarity"), "giant_squid");
+  assert.equal(speciesIdOf("FishConfig", "SectionSpawnWeights.isle_reef0[1].Weight"), null);
+  assert.equal(speciesIdOf("FishingConfig", "Species.pinfish.Rarity"), null);
+  const sp = describe("FishConfig", "Species.pinfish.Rarity");
+  assert.equal(sp.name, "Rarity");
+  assert.match(sp.help.text, /Fight Tier/);
 });

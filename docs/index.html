@@ -106,6 +106,8 @@
   .fish-card .meta b { display: block; color: var(--navy); font-size: 13.5px; }
   .fish-card .meta small { color: var(--muted); font-size: 11.5px; }
   .fish-card input[type=number] { width: 74px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; font: inherit; text-align: right; }
+  .group > summary .group-fish { width: 56px; height: 41px; margin: -4px 0; }
+  .row select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff; color: var(--navy); }
   .fish3d { width: 68px; height: 50px; border-radius: 7px; background: #142230; flex-shrink: 0; cursor: ew-resize; }
   .rarity-tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; margin-right: 4px; background: #eef4f7; color: #365063; }
   .card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
@@ -473,6 +475,7 @@ const INFO = [
   { re: /^FishingConfig DifficultyTiers\[\d+\]\.AccelerationDeg$/, text: "How quickly the zone can speed up, slow down or reverse, in degrees per second per second. Higher makes sudden, snappy reversals; lower makes smooth turns the player can see coming. Feint attacks multiply it by 2.5." },
   { re: /^FishingConfig DifficultyTiers\[\d+\]\.FishResistance$/, text: "Only changes how far the rod bends during a fight, not how hard the fight is. Tier 1's value counts as a straight rod and tier 10's as a full bend. Regular fish bend by their own strength and bosses always bend fully, so the values for tiers 2 to 9 aren't used right now." },
   { re: /^FishConfig Species\.[^.]+\.Difficulty$/, text: "Doesn't change how hard this fish is to reel in. The game only uses it to order fish that have the same catch chance in odds lists. To change the fight, use this fish's Fight Tier." },
+  { re: /^FishConfig Species\.[^.]+\.Rarity$/, text: "This fish's rarity. It changes how much luck raises its catch odds, how far out it swims, its outline color and labels, its mutation and size chances, how fast its reeling fight goes and its place on the Rarest board. Picking a new rarity also moves its Fight Tier to that rarity's default. Fish already caught keep the rarity they were caught with. Trading cards, coins, XP and spawn weights don't change." },
   { re: /^FishConfig Species\.[^.]+\.FightTier$/, text: "Which Difficulty Tier (1 to 10, under Fishing & gear) this fish's reeling minigame uses. It starts at the rarity default: Common 1, Uncommon 2, Rare 3, Epic 5, Legendary 7, Mythic 8. Lower is easier. Its weight, mutation and level still make it a bit harder on top." },
 ];
 const GROUP_INFO = [
@@ -770,6 +773,22 @@ function playerSummary(save) {
     { label: "Robux purchases", value: (Array.isArray(v.ProcessedReceipts) ? v.ProcessedReceipts.length : 0) + " recorded" },
   ];
 }
+// Fish rarity: the six words the game accepts, and the Fight Tier each one starts at.
+const FISH_RARITIES = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"];
+const RARITY_FIGHT_TIER = { Common: 1, Uncommon: 2, Rare: 3, Epic: 5, Legendary: 7, Mythic: 8 };
+// The values to set when a fish gets a new rarity. Going back to its own rarity restores its own Fight Tier.
+function rarityChange(fishDefaults, speciesId, rarity) {
+  if (!FISH_RARITIES.includes(rarity)) return null;
+  const base = "Species." + speciesId + ".";
+  const own = fishDefaults[base + "Rarity"] === rarity;
+  const tier = own && typeof fishDefaults[base + "FightTier"] === "number" ? fishDefaults[base + "FightTier"] : RARITY_FIGHT_TIER[rarity];
+  return { [base + "Rarity"]: rarity, [base + "FightTier"]: tier };
+}
+// The fish a FishConfig species setting belongs to, or null.
+function speciesIdOf(mod, p) {
+  const m = mod === "FishConfig" && /^Species\.([^.]+)\./.exec(p);
+  return m ? m[1] : null;
+}
 // To-do: tasks still to do first, in the order they were added; struck-out tasks below, newest finished first.
 function todoOrder(items) {
   const open = items.filter((i) => !i.done);
@@ -860,6 +879,8 @@ function render(){
   det.open=all||rows.some(r=>r.changed)||(!box.children.length&&sorted.length<=8);
   const ch=rows.filter(r=>r.changed).length;
   det.innerHTML='<summary>'+esc(g)+'<span class="sub">'+rows.length+' value'+(rows.length===1?'':'s')+(ch?' · '+ch+' edited':'')+'</span></summary>';
+  const fishId=speciesIdOf(rows[0].mod,rows[0].p);
+  if(fishId)decorateFishGroup(det.querySelector("summary"),fishId,q?sectionName(rows[0].mod)+" › ":"");
   const groupTip=infoFor(GROUP_INFO,rows[0].mod,rows[0].p);
   if(groupTip)det.querySelector("summary").insertBefore(infoIcon(groupTip),det.querySelector(".sub"));
   const grid=document.createElement("div");grid.className="rows";
@@ -887,7 +908,23 @@ function rowEl({ mod, p, name, help }) {
     if(sale){reading.textContent=sale;reading.className="reading "+(sale==="On sale"?"onsale":"soon");}
   };
   let input;
-  if (typeof d === "boolean") {
+  if (typeof d === "string") {
+    input = document.createElement("select");
+    for (const r of FISH_RARITIES) input.add(new Option(r, r));
+    input.value = value(mod, p);
+    input.onchange = () => {
+      const fish = speciesIdOf(mod, p);
+      const edits = fish && rarityChange(state.defaults[mod], fish, input.value);
+      if (!edits) { input.value = value(mod, p); return; }
+      for (const [path, v] of Object.entries(edits)) {
+        if (!(path in state.defaults[mod])) continue;
+        setValue(mod, path, v);
+        const other = path === p ? null : document.querySelector('.row[data-key="' + CSS.escape(mod + " " + path) + '"]');
+        if (other && other.showValue) other.showValue(v);
+      }
+      sync();
+    };
+  } else if (typeof d === "boolean") {
     input = document.createElement("input"); input.type = "checkbox"; input.checked = value(mod, p);
     input.onchange = () => { setValue(mod, p, input.checked); sync(); };
   } else {
@@ -906,7 +943,9 @@ function rowEl({ mod, p, name, help }) {
   display(value(mod,p));
   input.oninput=()=>{if(input.type==="number" && input.value!=="")display(Number(input.value))};
   const reset = document.createElement("button"); reset.type = "button"; reset.className = "reset"; reset.textContent = "↺"; reset.title = "Back to default";
-  reset.onclick = () => { setValue(mod, p, d); if (typeof d === "boolean") input.checked = d; else input.value = d; display(d); sync(); };
+  reset.onclick = () => { if (typeof d === "string") { input.value = d; input.onchange(); return; } setValue(mod, p, d); if (typeof d === "boolean") input.checked = d; else input.value = d; display(d); sync(); };
+  row.dataset.key = mod + " " + p;
+  row.showValue = (v) => { if (typeof d === "boolean") input.checked = v; else input.value = v; display(v); sync(); };
   row.append(control,reset);sync();
   const updated=()=>{
     const group=row.closest(".group");
@@ -1156,6 +1195,40 @@ const ZONE_GROUPS = [
 const ISLAND_ROUTE_IDS = ["skiff_canopy", "isle_reef0", "isle_lantern1", "isle_wreck2", "isle_reef3", "isle_wreck4", "isle_lantern5"];
 let fishAssets = null;
 let fishLibrary;
+let fishAssetsLoading = null;
+let fishGroupsQueued = false;
+function loadFishAssets() {
+  if (fishAssets) return Promise.resolve(fishAssets);
+  fishAssetsLoading ??= (async () => {
+    try {
+      fishLibrary = await import("./fish-library.mjs");
+      fishAssets = await fishLibrary.loadCatalog();
+    }
+    catch { fishAssets = { models: {}, species: {} }; }
+    return fishAssets;
+  })();
+  return fishAssetsLoading;
+}
+// Fish species & spawns: a small 3D model and the fish's real name at the top of each fish's group.
+function decorateFishGroup(summary, fishId, prefix) {
+  const cvs = document.createElement("canvas");
+  cvs.className = "fish3d group-fish"; cvs.width = 68; cvs.height = 50;
+  cvs.onclick = (e) => { e.preventDefault(); e.stopPropagation(); }; // turning the model must not open or close the group
+  summary.prepend(cvs);
+  if (!fishAssets) {
+    const ctx = cvs.getContext("2d");
+    ctx.fillStyle = "#b8cddd"; ctx.fillText("…", 30, 28);
+    if (!fishGroupsQueued) {
+      fishGroupsQueued = true; // one redraw for all fish groups once the models arrive
+      loadFishAssets().then(() => { if (currentView === "values") render(); });
+    }
+    return;
+  }
+  const sp = fishAssets.species[fishId];
+  const label = [...summary.childNodes].find((n) => n.nodeType === 3);
+  if (sp && label) label.textContent = prefix + sp.name;
+  attachFishCanvas(cvs, fishId);
+}
 function attachFishCanvas(canvas, speciesId) {
   const id = fishAssets?.species[speciesId]?.modelId || speciesId;
   const parts = fishAssets?.models[id];
@@ -1213,13 +1286,7 @@ async function loadZonesView() {
     $("fishRarityFilter").onchange = renderZonesView;
     $("zoneResetBtn").onclick = () => setIslandPool($("zoneSelect").value, defaultIslandPool($("zoneSelect").value, state.defaults));
   }
-  if (!fishAssets) {
-    try {
-      fishLibrary = await import("./fish-library.mjs");
-      fishAssets = await fishLibrary.loadCatalog();
-    }
-    catch { fishAssets = { models: {}, species: {} }; }
-  }
+  await loadFishAssets();
   renderZonesView();
 }
 // The game only takes a whole list for a zone it has reported (the Worker checks slot 1 in the defaults).
