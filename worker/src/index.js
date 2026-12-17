@@ -8,6 +8,7 @@
 // Secrets (wrangler secret put):  ROBLOX_API_KEY, INGEST_SECRET
 // Vars (wrangler.toml):           UNIVERSE_ID, ALLOWED_EMAILS, ALLOWED_ORIGINS, FIREBASE_CONFIG
 
+import { lookupCode, manageCodes } from "./codes.js";
 import bundledDefaults from "../../defaults.json";
 import { HttpError, handlePlayers } from "./players.js";
 
@@ -406,6 +407,10 @@ async function handle(request, env) {
   }
 
   // Game servers fetch the values to apply (Studio playtests poll this; live servers on an "Update now" message).
+  if (request.method === "POST" && path === "/api/codes/lookup") {
+    if (!env.INGEST_SECRET || request.headers.get("X-Ingest-Secret") !== env.INGEST_SECRET) throw new HttpError(403, "Bad ingest secret");
+    return lookupCode(env, await body());
+  }
   if (request.method === "GET" && path === "/api/game-config") {
     if (!env.INGEST_SECRET || request.headers.get("X-Ingest-Secret") !== env.INGEST_SECRET) throw new HttpError(403, "Bad ingest secret");
     const cfg = await gameConfig(env, url.searchParams.get("mode") === "studio" ? "studio" : "live");
@@ -422,6 +427,9 @@ async function handle(request, env) {
   if (request.method === "POST" && path === "/api/todos") return await changeTodos(env, await body(), user.email);
   const defaultsInfo = await getDefaults(env);
   const defaults = defaultsInfo.values;
+  if (path === "/api/codes" && ["GET", "POST"].includes(request.method)) {
+    return manageCodes(env, defaults, user.email, request.method === "POST" ? await body() : undefined);
+  }
 
   if (request.method === "GET" && path === "/api/state") {
     const syncRequest = await kvGet(env, "syncRequest", null);

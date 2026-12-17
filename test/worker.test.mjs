@@ -119,7 +119,69 @@ function jsonResponse(body, status = 200, headers = {}) {
   });
 }
 
+import { DatabaseSync } from "node:sqlite";
+
+// Run code queries against SQLite, including D1's conditional deletes and batch log.
+function codesDatabase() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(fs.readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8"));
+  return {
+    prepare(sql) {
+      const query = db.prepare(sql);
+      return {
+        bind(...args) {
+          return { first: () => query.get(...args), run: () => ({ meta: query.run(...args) }) };
+        },
+        all: () => ({ results: query.all() }),
+      };
+    },
+    batch: queries => queries.map(q => q.run()),
+    db,
+  };
+}
+
 const auth = await createAuthFixture();
+
+test("codes require editor auth, allow private lookup and reject stale removals", async t => {
+  const store = codesDatabase(), env = makeEnv(auth, store);
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => jsonResponse({keys: [auth.jwk]});
+  t.after(() => { globalThis.fetch = original; store.db.close(); });
+  const admin = { Authorization: "Bearer " + auth.token };
+  const game = { "X-Ingest-Secret": env.INGEST_SECRET };
+  const call = async (body, headers = admin, path = "") => {
+    const res = await worker.fetch(new Request("https://worker.test/api/codes" + path, {
+      method: body ? "POST" : "GET", headers, body: JSON.stringify(body)
+    }), env);
+    return { status: res.status, ...await res.json() };
+  };
+  const code = " reef-2 ", lookup = () => call({code:"Reef-2"},game,"/lookup");
+  const reward = {kind:"fish",species:"arrow_squid",mutation:"Golden",size:"Colossal",deepSea:true};
+  const add = {action:"add",code,reward};
+  assert.equal((await call(undefined,{})).status,401);
+  assert.equal((await call(add,game)).status,401);
+  assert.equal((await call({code},admin,"/lookup")).status,403);
+  assert.equal((await call({...add,code:"space here"})).status,400);
+  for (const invalid of [{...reward,size:"invalid"},{...reward,mutation:"unknown"},{...reward,species:"?"},
+    {kind:"bait",amount:9999},{kind:"coins",amount:0},{kind:"xp",amount:1.2},{kind:"lure",lure:"?"}]) {
+    assert.equal((await call({...add,reward:invalid})).status,400);
+  }
+  const added = await call(add);
+  assert.equal(added.items[0].code,"REEF-2");
+  assert.deepEqual(await lookup(), {status:200,reward});
+  assert.equal((await call(add)).status,409);
+  const remove = {action:"remove",code,id:added.items[0].id};
+  assert.equal((await call(remove)).items.length,0);
+  assert.equal((await lookup()).reward,null);
+  for (const [i, r] of [{kind:"coins",amount:100},{kind:"xp",amount:125},{kind:"bait",amount:3},{kind:"lure",lure:"live_shrimp"}].entries()) {
+    assert.equal((await call({...add,code:i ? "reward"+i : code,reward:r})).status,200);
+  }
+  assert.equal((await call(remove)).status,409);
+  assert.equal((await call()).items.length,4);
+  assert.equal((await lookup()).reward.amount,100);
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM log WHERE action='codes'").get().n,6);
+});
+
 
 test("POST /api/roblox/pull requires auth and triggers defaults ping without breaking when messaging refuses", async (t) => {
   const db = createMemoryD1();

@@ -8,6 +8,8 @@ This is the only editor. The old local version that ran on your PC was retired o
 
 ## Pages
 
+- **Codes** creates and removes live redemption codes independently of the game values draft. Choose coins, base fishing XP (bonuses apply), Trophy Bait charges, a lure unlock, or one fish with a mutation, size and optional Deep Sea modifier. Gift fish start favorited and do not count as catches. Codes use 1–32 letters, digits, underscores or hyphens. Case does not matter. Each player can claim a code once, including after removal and reactivation. Use a new code for a repeat giveaway.
+
 - **Game values:** every editable number and on/off value, grouped by system. Changed values turn tan, and ↺ puts one back to its default. Edits save to the website straight away.
   - **Robux (aid-only):** game passes and developer products. They only speed things up or smooth them out; none of them grant coins, levels, XP lumps or rebirths. An ID of 0 shows **Coming soon** in the game shop. Put in the real ID and publish to put it on sale.
 - **Zones:** drag fish in and out of each area's spawn pool.
@@ -49,6 +51,8 @@ node --test test/*.mjs
 No packages are needed besides Node. `test/editor.test.mjs` checks the value list, help text and page helpers; `test/worker.test.mjs` runs the Worker with a fake database and a fake Roblox.
 
 ## How it works in the game
+
+In **Settings → Codes**, players enter a code and press **Redeem**. The game server checks the current reward with the Worker over the private `POST /api/codes/lookup` route using the existing ingest secret. The game saves the claim and reward together in the player profile. The editor uses the allowlisted `/api/codes` routes, with one D1 `kv` row per active code and changes in History. Once the Studio changes are published, editing codes needs no further place publish.
 
 - The website writes one Experience Config key, `BloxPierOverrides`: only the values that differ from the code.
 - `ServerScriptService.Server.Systems.LiveConfigService` reads it first thing in Bootstrap and applies it over the modules in `ReplicatedStorage.Shared.Config`. It re-applies when a publish message arrives.

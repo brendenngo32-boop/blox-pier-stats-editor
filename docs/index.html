@@ -91,6 +91,24 @@
   .tabs { display: flex; gap: 4px; background: rgba(255,255,255,.08); border-radius: 10px; padding: 3px; }
   .tabs button { background: transparent; color: #d6e6f3; border: 0; padding: 6px 12px; border-radius: 8px; }
   .tabs button.on { background: #fff; color: var(--navy); font-weight: 600; }
+  .tabs { flex-wrap: wrap; }
+  .codes-wrap { max-width: 840px; margin: 8px auto; }
+  .codes-wrap h2, .codes-wrap h3 { color: var(--navy); margin: 0; }
+  .codes-wrap p { margin: 5px 0 16px; color: var(--muted); }
+  #codeForm { background: var(--paper); border: 1px solid var(--line); padding: 18px; border-radius: 12px; }
+  .code-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,185px),1fr)); }
+  .code-fields label { color: var(--navy); font-weight: 600; }
+  .code-fields input:not([type=checkbox]), .code-fields select { display: block; width: 100%; padding: 10px; margin-top: 5px; background: white; border: 1px solid var(--line); color: var(--ink); font: 400 15px "Segoe UI", sans-serif; border-radius: 7px; }
+  #codeText { text-transform: uppercase; }
+  #fishFields:not([hidden]) { margin-top: 12px; align-items: end; }
+  .code-bar { display: flex; gap: 12px; align-items: center; margin-top: 16px; justify-content: space-between; flex-wrap: wrap; }
+  #codeHint { font-size: 13px; color: var(--muted); flex: 1 1 230px; }
+  #codeStatus { color: var(--ok); margin-top: 8px; }
+  #codeStatus.err, #codeList button { color: var(--warn); }
+  #codeList { margin-top: 10px; }
+  #codeList li { padding: 14px; flex-wrap: wrap; overflow-wrap: anywhere; }
+  #codeList strong { color: var(--navy); font: 700 15px monospace; flex: 1 1 160px; }
+  #codeList span { flex: 2 1 200px; }
   .view { flex: 1; overflow-y: auto; padding: 16px 24px 40px; }
   .view[hidden], body.other-view:not(.zones-view) main, body.other-view:not(.zones-view) footer, body.other-view:not(.zones-view) .values-only, body.zones-view main { display: none !important; }
   body.zones-view #zonesView { padding-bottom: 64px; }
@@ -293,6 +311,36 @@
   </div>
   <p class="note">The game re-sends a player's score from their save whenever they catch a fish. To keep someone off a board for good, also reset <b>Records</b> in their save on the Players page.</p>
   <div id="boardOut"></div>
+</section>
+<section class="view" id="codesView" hidden>
+  <div class="codes-wrap">
+    <h2>Redeem codes</h2>
+    <p>Changes go live immediately. Each player can redeem a code once, even if you remove and add it again.</p>
+    <form id="codeForm" autocomplete="off">
+      <div class="code-fields">
+        <label>Code<input id="codeText" required maxlength="32" placeholder="e.g. PIERPARTY" spellcheck="false"></label>
+        <label>Reward<select id="codeKind">
+          <option value="coins">Coins</option><option value="xp">Fishing XP</option>
+          <option value="bait">Trophy Bait</option><option value="lure">Lure unlock</option><option value="fish">Fish</option>
+        </select></label>
+        <label id="amountField">Amount<input id="codeAmount" type="number" min="1" required placeholder="Enter amount"></label>
+        <label id="lureField" hidden>Lure<select id="codeLure"></select></label>
+      </div>
+      <div id="fishFields" class="code-fields" hidden>
+        <label>Species<select id="codeSpecies"></select></label>
+        <label>Mutation<select id="codeMutation"></select></label>
+        <label>Size<select id="codeSize"></select></label>
+        <label><input id="codeDeep" type="checkbox"> Deep Sea</label>
+      </div>
+      <div class="code-bar"><span id="codeHint">Use letters, numbers, hyphens or underscores. Case doesn’t matter.</span>
+        <button id="codeAdd" class="primary" disabled>Add live code</button>
+      </div>
+    </form>
+    <div id="codeStatus" role="status"></div>
+    <div class="code-bar"><h3 id="codeCount">Active codes</h3><button id="codeRefresh">Refresh</button></div>
+    <ul id="codeList" class="todo-list"></ul>
+    <div id="codeEmpty" class="empty">Loading…</div>
+  </div>
 </section>
 <section class="view" id="todosView" hidden>
   <div class="todo-wrap">
@@ -613,6 +661,7 @@ async function api(url, body) {
 
 // ---------- History ----------
 const ACTIONS = { edit: "Edited", draft: "Sent to Studio", publish: "Published", pull: "Pulled from Roblox", settings: "Settings", refresh: "Live update", player: "Player save", leaderboard: "Leaderboard", values: "Value list" };
+ACTIONS.codes = "Codes";
 async function showHistory() {
   $("histList").innerHTML = `<div class="empty">Loading…</div>`;
   $("historyDlg").showModal();
@@ -1110,6 +1159,7 @@ $("publishDlg").addEventListener("close", async () => {
 
 // ---------- views ----------
 let currentView = "values";
+document.querySelector('.tabs [data-view="players"]').insertAdjacentHTML("beforebegin", '<button data-view="codes">Codes</button>');
 document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
 function showView(v) {
   currentView = v;
@@ -1117,6 +1167,8 @@ function showView(v) {
   document.body.classList.toggle("other-view", v !== "values");
   document.body.classList.toggle("zones-view", v === "zones");
   $("zonesView").hidden = v !== "zones";
+  $("codesView").hidden = v !== "codes";
+  if (v === "codes") loadCodes();
   $("playersView").hidden = v !== "players";
   $("boardsView").hidden = v !== "boards";
   $("todosView").hidden = v !== "todos";
@@ -1565,6 +1617,93 @@ $("boardSelect").onchange = () => openBoard($("boardSelect").value);
 $("boardReload").onclick = () => board.id && openBoard(board.id);
 
 // ---------- to-do list (saved on the website, so every device sees the same list) ----------
+// ---------- Live redemption codes ----------
+const lureNames = { live_shrimp: "Spinner Spoon", live_mullet: "Topwater Popper", squid_strips: "Heavy Deep Jig", golden_lure: "Prismatic Crystal" };
+let codeOptions, codesBusy = false;
+function rewardText(r) {
+  if (r.kind === "fish") return [r.deepSea && "Deep Sea", r.size, r.mutation, human(r.species)].filter(Boolean).join(" · ");
+  if (r.kind === "lure") return (lureNames[r.lure] || human(r.lure)) + " unlock";
+  return r.amount.toLocaleString() + " " + ({ coins: "coins", xp: "base fishing XP", bait: "Trophy Bait" })[r.kind];
+}
+function updateCodeFields() {
+  const kind = $("codeKind").value;
+  const limit = codeOptions?.limits[kind];
+  $("amountField").hidden = $("codeAmount").disabled = !limit;
+  $("codeAmount").max = limit || "";
+  $("lureField").hidden = kind !== "lure";
+  $("fishFields").hidden = kind !== "fish";
+  $("codeHint").textContent = kind === "fish" ? "One fish per player. Gift fish don’t count toward catch records."
+    : kind === "lure" ? "Players who already own this lure can’t claim it."
+    : "Use 1–32 letters, numbers, hyphens or underscores. Case doesn’t matter." +
+      (kind === "xp" ? " XP bonuses apply." : kind === "bait" ? " Players need space for all charges." : "");
+}
+function renderCodes({ items, options }) {
+  codeOptions = options;
+  for (const [id, values, initial] of [["codeLure", options.lures], ["codeSpecies", options.species],
+    ["codeMutation", options.mutations, "Normal"], ["codeSize", options.sizes, "Regular"]]) {
+    const select = $(id), value = select.value || initial;
+    select.replaceChildren(...values.map(v => new Option(id === "codeLure" ? lureNames[v] || human(v) : human(v), v)));
+    if (values.includes(value)) select.value = value;
+  }
+  updateCodeFields();
+  $("codeCount").textContent = "Active codes (" + items.length + ")";
+  $("codeEmpty").textContent = "No active codes. Add one above to get started.";
+  $("codeEmpty").hidden = items.length > 0;
+  $("codeList").replaceChildren(...items.map(item => {
+    const row = document.createElement("li");
+    row.className = "todo-item";
+    row.innerHTML = '<strong>' + esc(item.code) + '</strong><span>' + esc(rewardText(item.reward)) + '</span><button>Remove</button>';
+    const remove = row.querySelector("button");
+    remove.setAttribute("aria-label", "Remove " + item.code);
+    remove.onclick = () => {
+      if (confirm("Remove " + item.code + " from the live game? Players keep rewards already claimed."))
+        loadCodes({ action: "remove", code: item.code, id: item.id });
+    };
+    return row;
+  }));
+}
+async function loadCodes(change) {
+  if (codesBusy) return;
+  codesBusy = true;
+  const status = $("codeStatus");
+  status.textContent = change ? "Saving…" : "Refreshing…";
+  status.className = "";
+  $("codeRefresh").disabled = $("codeAdd").disabled = true;
+  try {
+    renderCodes(await api("/api/codes", change));
+    if (change?.action === "add") {
+      if ($("codeText").value.trim().toUpperCase() === change.code) $("codeText").value = "";
+      status.textContent = change.code + " is live.";
+    } else status.textContent = change ? change.code + " removed." : "";
+  } catch (e) {
+    status.className = "err";
+    status.textContent = e.message + " Refresh to check the current list.";
+    if (!codeOptions) $("codeEmpty").hidden = true;
+  } finally {
+    codesBusy = $("codeRefresh").disabled = false;
+    $("codeAdd").disabled = !codeOptions;
+  }
+}
+$("codeKind").onchange = () => { $("codeAmount").value = ""; updateCodeFields(); };
+$("codeRefresh").onclick = () => loadCodes();
+$("codeForm").onsubmit = ev => {
+  ev.preventDefault();
+  if (codesBusy || !codeOptions) return;
+  const code = $("codeText").value.trim();
+  if (!/^[a-zA-Z0-9_-]{1,32}$/.test(code)) {
+    $("codeStatus").className = "err";
+    $("codeStatus").textContent = "Use 1–32 letters, numbers, hyphens or underscores.";
+    return;
+  }
+  const kind = $("codeKind").value;
+  const reward = kind === "fish" ? { kind, species: $("codeSpecies").value, mutation: $("codeMutation").value,
+      size: $("codeSize").value, deepSea: $("codeDeep").checked }
+    : kind === "lure" ? { kind, lure: $("codeLure").value } : { kind, amount: $("codeAmount").valueAsNumber };
+  if (confirm("Make " + code.toUpperCase() + " live for all players?\n\n" + rewardText(reward)))
+    loadCodes({ action: "add", code: code.toUpperCase(), reward });
+};
+
+
 let todos = [];
 function renderTodos() {
   const list = todoOrder(todos);
