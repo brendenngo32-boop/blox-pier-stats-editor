@@ -359,11 +359,19 @@ window.addEventListener("resize", () => {
   renderer.setSize(wrap.clientWidth, wrap.clientHeight);
 });
 
-new GLTFLoader().load("./fish_models_128.glb?v=3", (gltf) => {
+new GLTFLoader().load("./fish_models_128.glb?v=3", async (gltf) => {
   gltf.scene.children.forEach(c => {
     const id = c.name.replace(/\.0\d+$/, "");
     models[id] = c;
   });
+  // Keep the catalog version if the separate anatomical model cannot load.
+  try {
+    const pilot = await new GLTFLoader().loadAsync("./atlantic_spadefish.glb?v=1");
+    pilot.scene.name = "atlantic_spadefish";
+    models.atlantic_spadefish = pilot.scene;
+  } catch (error) {
+    console.warn("Using bundled Atlantic Spadefish", error);
+  }
   orderedIds = Object.keys(models).sort((a, b) => {
     const [ra, ca] = META[a] || ["Unknown", 0];
     const [rb, cb] = META[b] || ["Unknown", 0];
