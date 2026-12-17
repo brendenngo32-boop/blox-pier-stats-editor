@@ -389,6 +389,26 @@ UnlockedByDefault Makes the zone available without first earning a checkpoint un
 ShowWorldLabel Displays this point's label on the world map.
 `);
 
+// Huge-fish size tiers (Studio draft v789, 2026-12-17).
+add("×", `
+VisualScale How many times longer a fish of this size looks than a Regular one. 7 makes a Colossal seven times as long, up to the 45-stud cap.
+`);
+add("studs", `
+MinLengthStuds Shortest a fish of this size can look, so tiny species still come out big. 12 makes every Colossal at least 12 studs long.
+SIZE_MAX_LENGTH_STUDS Longest any sized-up fish can look. Big species ease toward this cap instead of growing past it.
+SIZE_SOFT_CAP_STUDS Length where big fish start easing toward the cap instead of growing at full rate.
+`);
+add("seconds", `
+LandingHold How long the fish hangs in the air above the pier before it lands. Bigger sizes hold longer so the celebration plays out.
+`);
+add("level", `
+Celebrate Strength of the on-screen banner and sound for this size. 0 is none, 4 is the biggest.
+`);
+add("switch", `
+CameraPullback Pulls the camera back, shakes it and plays a bigger splash when this size is landed.
+Announce Tells everyone in the server in chat, and with a banner for other players, when someone lands this size.
+`);
+
 // Progression overhaul + aid-only Robux settings (Studio draft v685, 2026-12-14).
 // Robux can only speed things up or smooth them out: these values never grant coins, levels, XP lumps or rebirths.
 const OVERHAUL_HELP = {
