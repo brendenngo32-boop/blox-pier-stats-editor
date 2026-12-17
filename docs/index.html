@@ -1271,7 +1271,7 @@ async function loadZonesView() {
     $("zoneResetBtn").onclick = () => setIslandPool($("zoneSelect").value, defaultIslandPool($("zoneSelect").value, state.defaults));
   }
   if (!fishAssets) {
-    try { fishAssets = await fetch("fish-models.json?v=4").then((r) => r.json()); }
+    try { fishAssets = await fetch("fish-models.json?v=5").then((r) => r.json()); }
     catch { fishAssets = { models: {}, species: {} }; }
   }
   renderZonesView();

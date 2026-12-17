@@ -282,7 +282,7 @@ test("fish-models.json and Islands drag-and-drop view with 3D previews are wired
   const fishModelsPath = path.join(rootDir, "docs", "fish-models.json");
   assert.ok(fs.existsSync(fishModelsPath), "Missing docs/fish-models.json");
   const fm = JSON.parse(fs.readFileSync(fishModelsPath, "utf8"));
-  assert.equal(Object.keys(fm.models || {}).length, 50);
+  assert.equal(Object.keys(fm.models || {}).length, 119);
   assert.ok(Object.keys(fm.species || {}).length >= 48);
   assert.ok(fm.models.astral_oarfish && fm.species.astral_oarfish);
   for (const [id, sp] of Object.entries(fm.species)) {
@@ -633,7 +633,7 @@ test("fish-models.json lists all 69 island fish with their Studio stats and keep
     const got = fm.species[want.id];
     assert.ok(got, "fish-models.json is missing " + want.id);
     for (const k of ["id", "name", "rarity", "minLb", "maxLb", "coins", "xp", "tier"]) assert.equal(got[k], want[k], want.id + " " + k);
-    assert.equal(got.modelId, undefined, want.id + " has no 3D model yet");
+    assert.equal(got.modelId, want.id, want.id + " uses its own restyled model");
   }
   assert.deepEqual(
     [fm.species.whale_shark, fm.species.blue_tang, fm.species.coelacanth].map(({ name, rarity, minLb, maxLb, coins, xp, tier }) => [name, rarity, minLb, maxLb, coins, xp, tier]),
@@ -644,8 +644,7 @@ test("fish-models.json lists all 69 island fish with their Studio stats and keep
   assert.equal(older.length, 57);
   const hash = (v) => crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex");
   assert.equal(hash(older.map((id) => fm.species[id])), "2a9c402ea53fbb5b5939847dd231fb49c230806f57d017afdce2ca2c0c361730", "The older 57 species are unchanged");
-  assert.equal(Object.keys(fm.models).length, 50);
-  assert.match(htmlSource, /fetch\("fish-models\.json\?v=4"\)/);
+  assert.match(htmlSource, /fetch\("fish-models\.json\?v=5"\)/);
 });
 
 test("a fish without a 3D model shows the No 3D card instead of failing", () => {
@@ -654,7 +653,7 @@ test("a fish without a 3D model shows the No 3D card instead of failing", () => 
   const preview = vm.runInNewContext(script + "\nfishAssets = assets; attachFishCanvas;", { assets: fishAssets });
   const texts = [];
   const context = { clearRect() {}, fillText: (t) => texts.push(t), beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {} };
-  preview({ width: 68, height: 50, getContext: () => context, setPointerCapture() {}, addEventListener() {}, removeEventListener() {} }, "whale_shark");
+  preview({ width: 68, height: 50, getContext: () => context, setPointerCapture() {}, addEventListener() {}, removeEventListener() {} }, "fish_with_no_model");
   assert.deepEqual(texts, ["No 3D"]);
 });
 
@@ -753,4 +752,52 @@ test("Game values names the island zones and their settings in plain words", () 
   assert.equal(box.name, "Max Z");
   assert.equal(box.help.unit, "studs");
   assert.equal(describe("IslandZonesConfig", "Islands[1].Beach[1][1]").group, "Rainforest Island · Beach & Dock area");
+});
+
+test("all 69 island fish get the restyled v776 3D preview, and the older models stay as they were", () => {
+  const fm = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
+  const islandIds = new Set(STUDIO_ISLAND_FISH.map((s) => s.id));
+  for (const id of islandIds) {
+    const model = fm.models[fm.species[id].modelId];
+    assert.ok(Array.isArray(model) && model.length > 0, id + " has a part model");
+    for (const part of model) {
+      assert.ok([part.p, part.s, part.r].every((v) => v.length === 3 && v.every(Number.isFinite)), id + " part numbers");
+      assert.match(part.c, /^[0-9a-f]{6}$/, id + " part color");
+      assert.ok(part.sh === "w" || part.sh === "b", id + " part shape");
+      assert.ok(part.p.every((x) => Math.abs(x) <= 0.6), id + " fits the unit box");
+    }
+  }
+  assert.equal(Object.keys(fm.models).length, 119);
+  // Studio's visible parts (every BasePart except the invisible Body) in draft v776.
+  assert.equal(fm.models.whale_shark.length, 168);
+  assert.equal(fm.models.blue_tang.length, 91);
+  assert.equal(fm.models.bonnethead_shark.length, 190);
+  const hash = (v) => crypto.createHash("sha256").update(v).digest("hex");
+  const older = Object.keys(fm.models).filter((id) => !islandIds.has(id)).sort();
+  assert.equal(older.length, 50);
+  assert.equal(hash(JSON.stringify(older.map((k) => [k, fm.models[k]])) + JSON.stringify(Object.keys(fm.meshes).sort().map((k) => [k, fm.meshes[k]]))),
+    "d547c9e50ee1bf01d779cc563d6cd56b141acb5680da183fb558bd724253ae63", "The older 50 models and 10 meshes are unchanged");
+});
+
+test("a restyled island fish fills its preview card and turns when dragged", () => {
+  const fishAssets = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
+  const script = htmlSource.slice(htmlSource.indexOf("let fishAssets = null;"), htmlSource.indexOf("function getIslandPool("));
+  const preview = vm.runInNewContext(script + "\nfishAssets = assets; attachFishCanvas;", { assets: fishAssets });
+  for (const id of ["whale_shark", "ocean_sunfish", "reef_manta_ray", "blue_tang", "mandarinfish"]) {
+    let points = [];
+    const listeners = new Map();
+    const context = { clearRect() { points = []; }, beginPath() {}, closePath() {}, fill() {}, moveTo: (x, y) => points.push([x, y]), lineTo: (x, y) => points.push([x, y]), fillText() { assert.fail(id + " should draw a 3D preview"); } };
+    const canvas = { width: 68, height: 50, getContext: () => context, setPointerCapture() {}, addEventListener: (n, h) => listeners.set(n, h), removeEventListener: (n) => listeners.delete(n) };
+    preview(canvas, id);
+    const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
+    const width = Math.max(...xs) - Math.min(...xs), height = Math.max(...ys) - Math.min(...ys);
+    // Long fish fill the width, tall ones (Ocean Sunfish) the height; all stay inside the card.
+    assert.ok(Math.max(width / canvas.width, height / canvas.height) >= 0.5 && width > 10 && height > 5, id + " fills its card");
+    assert.ok(points.every(([x, y]) => x >= 0 && x <= canvas.width && y >= 0 && y <= canvas.height), id + " fits inside the card");
+    const before = JSON.stringify(points);
+    canvas.onpointerdown({ clientX: 0, clientY: 0, pointerId: 1, stopPropagation() {} });
+    listeners.get("pointermove")({ clientX: 30, clientY: 10 });
+    listeners.get("pointerup")();
+    assert.notEqual(JSON.stringify(points), before, id + " redraws at a new angle");
+  }
 });
