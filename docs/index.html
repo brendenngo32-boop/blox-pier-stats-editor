@@ -1206,10 +1206,28 @@ function drawFishModel(canvas, model, yaw = 0.5, pitch = -0.18) {
     ctx.fill();
   }
 }
+const previewMeshValidity = new WeakMap();
+function validPreviewMesh(mesh) {
+  if (!mesh || typeof mesh !== "object") return false;
+  if (!previewMeshValidity.has(mesh)) {
+    const { vertices, facesByColor } = mesh;
+    const groups = facesByColor && Object.entries(facesByColor);
+    const valid = Array.isArray(vertices) && vertices.length >= 3 &&
+      vertices.every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) &&
+      !!groups?.length && groups.every(([color, faces]) =>
+        /^[\da-f]{6}$/i.test(color) && Array.isArray(faces) && faces.length > 0 &&
+        faces.every((f) => Array.isArray(f) && f.length === 3 &&
+          f[0] !== f[1] && f[0] !== f[2] && f[1] !== f[2] &&
+          f.every((i) => Number.isInteger(i) && i >= 0 && i < vertices.length)));
+    previewMeshValidity.set(mesh, valid);
+  }
+  return previewMeshValidity.get(mesh);
+}
 function attachFishCanvas(canvas, speciesId) {
   const sp = fishAssets && fishAssets.species[speciesId];
   const modelId = (sp && sp.modelId) || speciesId;
-  const mesh = fishAssets?.meshes?.[modelId];
+  const overlay = fishAssets?.previewMeshes?.[modelId];
+  const mesh = validPreviewMesh(overlay) ? overlay : fishAssets?.meshes?.[modelId];
   const model = mesh || fishAssets?.models[modelId];
   let yaw = mesh ? 0.3 : 0.5, pitch = mesh ? -0.08 : -0.18;
   drawFishModel(canvas, model, yaw, pitch);
@@ -1271,7 +1289,7 @@ async function loadZonesView() {
     $("zoneResetBtn").onclick = () => setIslandPool($("zoneSelect").value, defaultIslandPool($("zoneSelect").value, state.defaults));
   }
   if (!fishAssets) {
-    try { fishAssets = await fetch("fish-models.json?v=5").then((r) => r.json()); }
+    try { fishAssets = await fetch("fish-models.json?v=6").then((r) => r.json()); }
     catch { fishAssets = { models: {}, species: {} }; }
   }
   renderZonesView();

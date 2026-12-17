@@ -359,7 +359,7 @@ window.addEventListener("resize", () => {
   renderer.setSize(wrap.clientWidth, wrap.clientHeight);
 });
 
-new GLTFLoader().load("./fish_models_128.glb?v=2", (gltf) => {
+new GLTFLoader().load("./fish_models_128.glb?v=3", (gltf) => {
   gltf.scene.children.forEach(c => {
     const id = c.name.replace(/\.0\d+$/, "");
     models[id] = c;

@@ -307,6 +307,52 @@ test("fish-models.json and Islands drag-and-drop view with 3D previews are wired
   assert.match(htmlSource, /draggable/);
 });
 
+test("Zones preview prefers a valid overlay by model ID and otherwise keeps legacy rendering", () => {
+  const points = [[-0.4, -0.3, 0], [0.4, -0.3, 0], [0, 0.35, 0]];
+  const mesh = (color) => ({ vertices: points, facesByColor: { [color]: [[0, 1, 2]] } });
+  const makeSpecies = (modelId) => ({ modelId, name: "Test fish", coins: 13, minLb: 0.2, xp: 9 });
+  const green = mesh("00ff00");
+  const blue = [{ p: [0, 0, 0], s: [0.4, 0.3, 0.25], r: [0, 0, 0], c: "0000ff", sh: "b" }];
+  const assets = {
+    species: {
+      good: makeSpecies("good-model"),
+      badMesh: makeSpecies("bad-mesh-model"),
+      badParts: makeSpecies("bad-parts-model"),
+      partsOnly: makeSpecies("parts-only-model"),
+      missing: makeSpecies("missing-model"),
+    },
+    previewMeshes: {
+      "good-model": mesh("ff0000"),
+      good: mesh("00ff00"), // The overlay is keyed by model ID, not species ID.
+      "bad-mesh-model": { vertices: points, facesByColor: { ff0000: [[0, 1, 100]] } },
+      "bad-parts-model": { vertices: [], facesByColor: {} },
+    },
+    meshes: { "good-model": green, "bad-mesh-model": green },
+    models: {
+      "good-model": blue, "bad-mesh-model": blue, "bad-parts-model": blue, "parts-only-model": blue,
+    },
+  };
+  const originalSpecies = structuredClone(assets.species);
+  const script = htmlSource.slice(htmlSource.indexOf("let fishAssets = null;"), htmlSource.indexOf("function getIslandPool("));
+  const preview = vm.runInNewContext(script + "\nfishAssets = assets; attachFishCanvas;", { assets });
+  function colorsFor(speciesId) {
+    const fills = [], labels = [];
+    const context = {
+      clearRect() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
+      fill() { fills.push(this.fillStyle); },
+      fillText(label) { labels.push(label); },
+    };
+    preview({ width: 68, height: 50, getContext: () => context }, speciesId);
+    return { colors: [...new Set(fills.map((fill) => fill.match(/\d+/g).map(Number).findIndex((x) => x > 0)))], labels };
+  }
+  assert.deepEqual(colorsFor("good"), { colors: [0], labels: [] }, "valid overlay overrides both legacy models");
+  assert.deepEqual(colorsFor("badMesh"), { colors: [1], labels: [] }, "malformed overlay keeps legacy mesh");
+  assert.deepEqual(colorsFor("badParts"), { colors: [2], labels: [] }, "empty overlay keeps legacy parts");
+  assert.deepEqual(colorsFor("partsOnly"), { colors: [2], labels: [] }, "no overlay keeps legacy parts");
+  assert.deepEqual(colorsFor("missing"), { colors: [], labels: ["No 3D"] });
+  assert.deepEqual(assets.species, originalSpecies);
+});
+
 test("Astral Oarfish fills its preview with a rotatable silhouette", () => {
   const fishAssets = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
   const script = htmlSource.slice(htmlSource.indexOf("let fishAssets = null;"), htmlSource.indexOf("function getIslandPool("));
@@ -644,7 +690,7 @@ test("fish-models.json lists all 69 island fish with their Studio stats and keep
   assert.equal(older.length, 57);
   const hash = (v) => crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex");
   assert.equal(hash(older.map((id) => fm.species[id])), "2a9c402ea53fbb5b5939847dd231fb49c230806f57d017afdce2ca2c0c361730", "The older 57 species are unchanged");
-  assert.match(htmlSource, /fetch\("fish-models\.json\?v=5"\)/);
+  assert.match(htmlSource, /fetch\("fish-models\.json\?v=6"\)/);
 });
 
 test("a fish without a 3D model shows the No 3D card instead of failing", () => {
