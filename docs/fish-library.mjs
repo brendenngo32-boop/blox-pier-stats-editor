@@ -2,7 +2,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 import {triangles} from './fish-geometry.mjs';
 
 export async function loadCatalog() {
-  const response = await fetch(new URL('./fish-models.json?v=7', import.meta.url));
+  const response = await fetch(new URL('./fish-models.json?v=8', import.meta.url));
   if (!response.ok) throw Error('Fish catalog unavailable');
   return response.json();
 }
@@ -19,6 +19,7 @@ export function lightScene(scene) {
 
 const cache = new WeakMap();
 export function fishModel(parts) {
+  if (!cache.has(parts) && parts.some(p=>p.joint) && parts.length>1) cache.set(parts,jointedFish(parts));
   if (!cache.has(parts)) {
     const {positions, colors} = triangles(parts);
     const geometry = new THREE.BufferGeometry();
@@ -52,7 +53,8 @@ function createPreview() {
     const model = fishModel(parts);
     const aspect = canvas.width/canvas.height;
     model.rotation.set(pitch,yaw,0,'YXZ');
-    model.scale.setScalar(0.94*zoom/model.geometry.boundingSphere.radius);
+    model.scale.setScalar(0.94*zoom/(model.userData.radius ?? model.geometry.boundingSphere.radius));
+    swim(model,performance.now()/1000);
     scene.add(model);
     camera.left = -aspect;
     camera.right = aspect;
@@ -102,4 +104,50 @@ export function attach(canvas,parts) {
   canvas.ondblclick=()=>{yaw=0.25;pitch=-0.08;zoom=1;draw();};
   canvas.onkeydown=e=>{if(e.key==='+'||e.key==='-') scale(e.key==='+'?1.2:1/1.2);};
   draw();
+}
+
+// The dome needs its own transparent draw pass. Each moving component
+// rotates about its Blender joint, in the same coordinate system as Studio.
+function jointedFish(parts) {
+  const group = new THREE.Group();
+  for (const part of parts) {
+    const mesh = fishModel([part]);
+    const center = new THREE.Vector3(...part.frame.slice(0,3));
+    mesh.name = part.name;
+    if (part.opacity < 1) {
+      Object.assign(mesh.material, {transparent:true, opacity:part.opacity,
+        depthWrite:false, side:THREE.FrontSide});
+      mesh.renderOrder = 1;
+    }
+    if (part.joint) {
+      const joint = new THREE.Group();
+      joint.position.fromArray(part.joint);
+      joint.name = part.name;
+      mesh.position.copy(center).sub(joint.position);
+      joint.add(mesh);
+      group.add(joint);
+    } else {
+      mesh.position.copy(center);
+      group.add(mesh);
+    }
+  }
+  const box = new THREE.Box3().setFromObject(group);
+  const center = box.getCenter(new THREE.Vector3());
+  for (const child of group.children) child.position.sub(center);
+  group.userData.radius = box.getBoundingSphere(new THREE.Sphere()).radius;
+  return group;
+}
+
+export function swim(model, seconds) {
+  if (!model?.userData.radius) return;
+  const t = seconds*Math.PI/2;
+  for (const joint of model.children) {
+    if (!joint.isGroup) continue;
+    const side = joint.name.endsWith('_L') ? -1 : 1;
+    if (joint.name.startsWith('Tail')) joint.rotation.y = .29*Math.sin(3*t-.92);
+    else if (joint.name.startsWith('Pectoral')) {
+      joint.rotation.set(side*.14*Math.sin(4*t),side*.13*Math.sin(4*t),-.08*Math.cos(4*t));
+    } else if (joint.name.startsWith('Pelvic')) joint.rotation.x = side*.10*Math.sin(4*t-.5);
+    else joint.rotation.z = -.095*Math.sin(t)-.025*Math.sin(2*t);
+  }
 }

@@ -123,7 +123,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { loadCatalog, fishModel, lightScene } from '../fish-library.mjs';
+import { loadCatalog, fishModel, lightScene, swim } from '../fish-library.mjs';
 
 const META = {
   pinfish:["Common",8], pigfish:["Common",10], whiting:["Common",12], bay_squid:["Common",13],
@@ -372,6 +372,7 @@ loadCatalog().then(({models: parts}) => {
 (function animate() {
   requestAnimationFrame(animate);
   controls.update();
+  swim(currentHolder.children[0],performance.now()/1000);
   renderer.render(scene, camera);
 })();
 </script>

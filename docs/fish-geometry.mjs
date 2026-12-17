@@ -19,7 +19,7 @@ export function triangles(parts) {
     });
     for (let k=0; k<faces.length; k+=3) {
       positions.push(...world[faces[k]], ...world[faces[k+1]], ...world[faces[k+2]]);
-      colors.push(mesh?.colors[k/3] ?? color);
+      colors.push(mesh?.colors?.[k/3] ?? color);
     }
   }
   return {positions, colors};

@@ -22,7 +22,7 @@ test('every Studio template produces finite, complete triangles with colors',()=
     assert.ok(colors.length && colors.every(c=>/^[0-9a-f]{6}$/.test(c)),id);
     total += parts.length;
   }
-  assert.equal(total,13006);
+  assert.equal(total,12943);
   assert.equal(catalog.models.astral_oarfish.filter(p=>p.mesh).length,21);
   assert.equal(triangles(catalog.models.atlantic_spadefish).colors.length,996);
 });
@@ -38,4 +38,11 @@ test('rotated Studio wedges share exact seam vertices with adjacent blocks',()=>
   assert.equal(wedge.size,6);
   assert.equal([...wedge].filter(x=>block.has(x)).length,4);
   assert.ok(wedge.has('1,2,5') && !wedge.has('1,2,3'));
+});
+test('Barreleye shows two moving eyes under a transparent dome',()=>{
+  const parts=catalog.models.barreleye;
+  assert.equal(parts.find(p=>p.name==='Dome')?.opacity,0.3);
+  assert.equal(parts.filter(p=>p.name?.startsWith('EyeIris') && p.joint).length,2);
+  assert.equal(parts.filter(p=>p.joint).length,20);
+  assert.equal(triangles(parts).colors.length,2596);
 });

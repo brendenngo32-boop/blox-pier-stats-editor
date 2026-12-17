@@ -719,7 +719,8 @@ test("all 69 island fish and 59 other templates have Studio previews", () => {
       assert.ok(part.frame.length === 12 && part.frame.every(Number.isFinite));
       assert.ok(part.size.every(x=>x>0));
       assert.match(part.color, /^[0-9a-f]{6}$/);
-      assert.ok(["Part","WedgePart"].includes(part.shape));
+      if (id === "barreleye") assert.equal(part.shape, "MeshPart");
+      else assert.ok(["Part","WedgePart"].includes(part.shape));
     }
   }
   assert.equal(Object.keys(fm.models).length, 128);

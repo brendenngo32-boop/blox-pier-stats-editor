@@ -18,7 +18,7 @@ with sync_playwright() as pw:
  assert '128 of 128' in p.locator('#count-sub').inner_text()
  p.set_default_timeout(6000)
  p.locator('#btn-spin').click()
- for name in ['Atlantic Spadefish','Astral Oarfish','Whale Shark']:
+ for name in ['Barreleye','Atlantic Spadefish','Astral Oarfish','Whale Shark']:
   p.locator('#search').fill(name)
   p.locator('.name').filter(has_text=name).first.click()
   p.locator('[data-view=side]').click()
