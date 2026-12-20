@@ -142,6 +142,37 @@ function codesDatabase() {
 
 const auth = await createAuthFixture();
 
+test("feedback goes from game servers to signed-in editors only", async t => {
+  const store = codesDatabase(), env = makeEnv(auth, store);
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => jsonResponse({keys: [auth.jwk]});
+  t.after(() => { globalThis.fetch = original; store.db.close(); });
+  const game = { "X-Ingest-Secret": env.INGEST_SECRET };
+  const admin = { Authorization: "Bearer " + auth.token };
+  const report = {userId: 123, username: "Player", category: "Bug", text: "Cannot cast near the dock", device: "Touch", island: "Coral Cay"};
+  const call = (headers, body) => worker.fetch(new Request("https://worker.test/api/feedback" + (body ? "/submit" : ""), {
+    method: body ? "POST" : "GET", headers, body: JSON.stringify(body)
+  }), env);
+  assert.equal((await call(game)).status, 401);
+  assert.equal((await call(admin, report)).status, 403);
+  assert.equal((await call(game, {...report, text:"short"})).status, 400);
+  assert.equal((await call(game, report)).status, 200);
+  assert.equal((await call(game, report)).status, 429);
+  const {items} = await (await call(admin)).json();
+  assert.equal(items.length, 1);
+  for (const [key, value] of Object.entries(report)) assert.equal(items[0][key], value);
+  t.mock.timers.enable({apis:["Date"], now: Date.now()});
+  for (let i = 1; i < 10; i++) {
+    t.mock.timers.tick(60000);
+    assert.equal((await call(game, report)).status, 200);
+  }
+  t.mock.timers.tick(60000);
+  assert.equal((await call(game, report)).status, 429);
+  assert.equal((await call(game, {...report, userId: 456})).status, 200);
+  t.mock.timers.tick(86400000);
+  assert.equal((await call(game, report)).status, 200);
+});
+
 test("codes require editor auth, allow private lookup and reject stale removals", async t => {
   const store = codesDatabase(), env = makeEnv(auth, store);
   const original = globalThis.fetch;

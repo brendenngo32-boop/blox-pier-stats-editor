@@ -342,6 +342,13 @@
     <div id="codeEmpty" class="empty">Loading…</div>
   </div>
 </section>
+<section class="view" id="feedbackView" hidden>
+  <div class="codes-wrap">
+    <div class="code-bar"><h2>Player feedback</h2><button id="feedbackRefresh">Refresh</button></div>
+    <p id="feedbackStatus" role="status"></p>
+    <ul class="todo-list" id="feedbackList"></ul>
+  </div>
+</section>
 <section class="view" id="todosView" hidden>
   <div class="todo-wrap">
     <form class="todo-add" id="todoForm" autocomplete="off">
@@ -619,6 +626,7 @@ async function authHeader() {
   return { Authorization: "Bearer " + (await fbAuth.currentUser.getIdToken()) };
 }
 function showSignIn(message, signedIn) {
+  $("feedbackList").innerHTML = "";
   $("signin").hidden = false;
   $("signinErr").textContent = message || "";
   $("googleBtn").hidden = !!signedIn;
@@ -1159,6 +1167,7 @@ $("publishDlg").addEventListener("close", async () => {
 
 // ---------- views ----------
 let currentView = "values";
+document.querySelector(".tabs").insertAdjacentHTML("beforeend", '<button data-view="feedback">Feedback</button>');
 document.querySelector('.tabs [data-view="players"]').insertAdjacentHTML("beforebegin", '<button data-view="codes">Codes</button>');
 document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
 function showView(v) {
@@ -1172,10 +1181,38 @@ function showView(v) {
   $("playersView").hidden = v !== "players";
   $("boardsView").hidden = v !== "boards";
   $("todosView").hidden = v !== "todos";
+  $("feedbackView").hidden = v !== "feedback";
+  if (v === "feedback") loadFeedback();
   if (v === "todos") loadTodos();
   if (v === "zones") loadZonesView();
   if (v === "boards" && !$("boardSelect").options.length) loadBoards();
   if (v === "players") $("playerQuery").focus();
+}
+
+$("feedbackRefresh").onclick = loadFeedback;
+async function loadFeedback() {
+  const list = $("feedbackList"), status = $("feedbackStatus"), refresh = $("feedbackRefresh");
+  if (refresh.disabled) return;
+  refresh.disabled = true;
+  list.innerHTML = "";
+  status.textContent = "Loading feedback…";
+  try {
+    const { items } = await api("/api/feedback");
+    list.innerHTML = items.map(item => {
+      const details = [new Date(item.time).toLocaleString(), item.island, item.zone, item.device,
+        item.level && "Level " + item.level, item.studio && "Studio", item.placeVersion && "v" + item.placeVersion];
+      return `<li class="todo-item"><div style="min-width:0;overflow-wrap:anywhere">
+        <strong>${esc(item.category)} · @${esc(item.username)} (${esc(item.userId)})</strong>
+        <div style="white-space:pre-wrap;margin:6px 0">${esc(item.text)}</div>
+        <small>${esc(details.filter(Boolean).join(" · "))}</small>
+      </div></li>`;
+    }).join("");
+    status.textContent = items.length ? "Showing the latest " + items.length + " messages" : "No feedback yet.";
+  } catch (error) {
+    status.textContent = "Could not load feedback. " + error.message;
+  } finally {
+    refresh.disabled = false;
+  }
 }
 
 // ---------- zones & 3D fish models ----------

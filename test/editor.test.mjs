@@ -11,6 +11,30 @@ const defaults = JSON.parse(fs.readFileSync(path.join(rootDir, "defaults.json"),
 const refSource = fs.readFileSync(path.join(rootDir, "docs", "reference.js"), "utf8");
 const htmlSource = fs.readFileSync(path.join(rootDir, "docs", "index.html"), "utf8");
 
+test("Feedback tab loads reports and renders player text as plain text", async () => {
+  const elements = { feedbackList: {}, feedbackRefresh: {}, feedbackStatus: {} };
+  const ctx = { $: id => elements[id], api: async path => {
+    assert.equal(path, "/api/feedback");
+    return {items: [{time: 1, category:"Idea", username:"Angler", userId:7, text:"<img src=x>"}]};
+  }};
+  const functions = ["function esc(", "async function loadFeedback("].map(start => {
+    const pos = htmlSource.indexOf(start);
+    assert.ok(pos >= 0, start);
+    return htmlSource.slice(pos).split(/\r?\n\r?\n/, 1)[0];
+  });
+  await vm.runInNewContext(functions.join("\n") + "\nloadFeedback()", ctx);
+  assert.match(elements.feedbackList.innerHTML, /Angler/);
+  assert.match(elements.feedbackList.innerHTML, /&lt;img src=x&gt;/);
+  ctx.api = async () => ({items: []});
+  await ctx.loadFeedback();
+  assert.equal(elements.feedbackList.innerHTML, "");
+  assert.match(elements.feedbackStatus.textContent, /No feedback/);
+  ctx.api = async () => { throw new Error("Offline"); };
+  await ctx.loadFeedback();
+  assert.match(elements.feedbackStatus.textContent, /Offline/);
+  assert.equal(elements.feedbackRefresh.disabled, false);
+});
+
 function loadReference() {
   const ctx = {};
   vm.runInNewContext(`${refSource}\nthis.__ref = reference; this.__roster = spawnRoster;`, ctx);

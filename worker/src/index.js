@@ -407,6 +407,28 @@ async function handle(request, env) {
   }
 
   // Game servers fetch the values to apply (Studio playtests poll this; live servers on an "Update now" message).
+  if (request.method === "POST" && path === "/api/feedback/submit") {
+    if (!env.INGEST_SECRET || request.headers.get("X-Ingest-Secret") !== env.INGEST_SECRET) throw new HttpError(403, "Bad ingest secret");
+    const { userId, username, category, text, island, zone, device, level, studio, placeVersion } = await body() ?? {};
+    const message = typeof text === "string" ? text.trim() : "";
+    if (!Number.isSafeInteger(userId) || !["Bug", "Idea", "Other"].includes(category) ||
+        [...message].length < 10 || [...message].length > 500) {
+      throw new HttpError(400, "Choose a category and enter 10–500 characters.");
+    }
+    const time = Date.now();
+    const item = { userId, username, category, text: message, island, zone, device, level, studio, placeVersion, time };
+    // Check the rolling per-player limits in the insert so simultaneous sends cannot slip through.
+    const result = await env.DB.prepare(`
+      INSERT INTO kv (key, value)
+      SELECT ?, ? FROM (
+        SELECT count(*) AS total, max(key) AS latest FROM kv
+        WHERE key GLOB ? AND key >= ?
+      ) WHERE total < 10 AND (latest IS NULL OR latest < ?)
+    `).bind(`feedback:${time}:${userId}`, JSON.stringify(item), "feedback:*:" + userId,
+      "feedback:" + (time - 86400000 + 1), "feedback:" + (time - 60000 + 1)).run();
+    if (!result.meta.changes) throw new HttpError(429, "Please wait between messages. You can send one per minute and ten per day.");
+    return { sent: true };
+  }
   if (request.method === "POST" && path === "/api/codes/lookup") {
     if (!env.INGEST_SECRET || request.headers.get("X-Ingest-Secret") !== env.INGEST_SECRET) throw new HttpError(403, "Bad ingest secret");
     return lookupCode(env, await body());
@@ -423,6 +445,10 @@ async function handle(request, env) {
 
   if (!path.startsWith("/api/")) throw new HttpError(404, "Not found");
   const user = await currentUser(request, env);
+  if (request.method === "GET" && path === "/api/feedback") {
+    const { results } = await env.DB.prepare("SELECT value FROM kv WHERE key GLOB 'feedback:*' ORDER BY key DESC LIMIT 100").all();
+    return { items: results.map(row => JSON.parse(row.value)) };
+  }
   if (request.method === "GET" && path === "/api/todos") return { items: await readTodos(env) };
   if (request.method === "POST" && path === "/api/todos") return await changeTodos(env, await body(), user.email);
   const defaultsInfo = await getDefaults(env);
