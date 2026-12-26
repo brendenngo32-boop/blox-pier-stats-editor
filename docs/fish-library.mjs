@@ -2,7 +2,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 import {triangles} from './fish-geometry.mjs';
 
 export async function loadCatalog() {
-  const response = await fetch(new URL('./fish-models.json?v=8', import.meta.url));
+  const response = await fetch(new URL('./fish-models.json?v=9', import.meta.url));
   if (!response.ok) throw Error('Fish catalog unavailable');
   return response.json();
 }

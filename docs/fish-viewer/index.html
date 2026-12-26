@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Blox Pier — 3D Fish Model Inspector (128)</title>
+<title>Blox Pier — 3D Fish Model Inspector</title>
 <style>
   :root {
     --bg: #0d1a26;
@@ -79,7 +79,7 @@
         <h1>Blox Pier Fish Inspector</h1>
         <a href="../" style="color:#8fd8d0;font-size:11px;text-decoration:none;border:1px solid var(--border);padding:3px 7px;border-radius:6px;">← Stats Editor</a>
       </div>
-      <div class="sub" id="count-sub">Loading 128 models…</div>
+      <div class="sub" id="count-sub">Loading models…</div>
     </div>
     <div class="search-wrap">
       <input id="search" type="text" placeholder="Search fish (e.g. oarfish, shark)..." />
@@ -94,7 +94,7 @@
 
   <main id="main">
     <div id="canvas-wrap">
-      <div id="loading">Loading 128 3D fish models…</div>
+      <div id="loading">Loading 3D fish models…</div>
       <div id="hud-top">
         <div class="card">
           <div id="fish-title">—</div>
@@ -125,42 +125,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadCatalog, fishModel, lightScene, swim } from '../fish-library.mjs';
 
-const META = {
-  pinfish:["Common",8], pigfish:["Common",10], whiting:["Common",12], bay_squid:["Common",13],
-  capelin:["Common",14], lanternfish:["Common",14], silver_hatchetfish:["Common",14], mudskipper:["Common",15],
-  ocellaris_clownfish:["Common",15], yellow_tang:["Common",15], arctic_cod:["Common",16], blue_tang:["Common",16],
-  french_grunt:["Common",16], pacific_herring:["Common",16], porkfish:["Common",16], sergeant_major:["Common",16],
-  shorthorn_sculpin:["Common",16], soldierfish:["Common",16], bigeye:["Common",17], red_lionfish:["Common",17],
-  atlantic_croaker:["Common",18], black_sea_bass:["Common",19], atlantic_spadefish:["Common",20], starry_flounder:["Common",20],
-  pollock:["Common",21], ladyfish:["Common",22], blue_runner:["Common",25], piranha:["Common",34],
-  bluefish:["Common",45], vermilion_snapper:["Common",65], large_bluefish:["Common",90],
-  striped_mullet:["Uncommon",25], longfin_squid:["Uncommon",27], black_drum:["Uncommon",30], firefish_goby:["Uncommon",30],
-  flame_angelfish:["Uncommon",31], flame_hawkfish:["Uncommon",31], comet:["Uncommon",32], four_eyed_fish:["Uncommon",33],
-  moorish_idol:["Uncommon",33], archerfish:["Uncommon",34], florida_pompano:["Uncommon",35], reef_squid:["Uncommon",36],
-  queen_angelfish:["Uncommon",37], scorpionfish:["Uncommon",37], stoplight_parrotfish:["Uncommon",37], mangrove_snapper:["Uncommon",38],
-  starry_moray:["Uncommon",39], lumpfish:["Uncommon",43], arctic_char:["Uncommon",44], northern_stargazer:["Uncommon",44],
-  bonnethead_shark:["Uncommon",45], spotted_seatrout:["Uncommon",45], atlantic_cod:["Uncommon",49], green_moray:["Uncommon",49],
-  sheepshead:["Uncommon",50], conger_eel:["Uncommon",51], discus:["Uncommon",52], spanish_mackerel:["Uncommon",55],
-  gray_triggerfish:["Uncommon",70], peacock_bass:["Uncommon",82], little_tunny:["Uncommon",85], tautog:["Uncommon",105],
-  jack_crevalle:["Uncommon",110], red_snapper:["Uncommon",110], mahi_mahi:["Uncommon",150],
-  redfish:["Rare",55], juvenile_tarpon:["Rare",72], arrow_squid:["Rare",83], snook:["Rare",90],
-  firefly_squid:["Rare",94], large_redfish:["Rare",110], mandarinfish:["Rare",110], mangrove_killifish:["Rare",110],
-  black_dragonfish:["Rare",125], clarion_angelfish:["Rare",125], bonefish:["Rare",140], stonefish:["Rare",140],
-  arowana:["Rare",150], atlantic_wolffish:["Rare",175], barramundi:["Rare",180], king_mackerel:["Rare",180],
-  giant_trevally:["Rare",195], wreckfish:["Rare",195], barracuda:["Rare",200], opah:["Rare",200],
-  atlantic_halibut:["Rare",210], lemon_shark:["Rare",210], sand_tiger_shark:["Rare",210], cobia:["Rare",220],
-  greater_amberjack:["Rare",220], gag_grouper:["Rare",250], almaco_jack:["Rare",300],
-  glass_squid:["Epic",175], humboldt_squid:["Epic",184], antarctic_icefish:["Epic",295], large_cobia:["Epic",350],
-  electric_eel:["Epic",380], wahoo:["Epic",400], antarctic_toothfish:["Epic",415], alligator_gar:["Epic",430],
-  scalloped_hammerhead:["Epic",435], humphead_wrasse:["Epic",440], warsaw_grouper:["Epic",455], goliath_grouper:["Epic",460],
-  reef_manta_ray:["Epic",485], ocean_sunfish:["Epic",500], yellowfin_tuna:["Epic",500],
-  tarpon:["Legendary",450], giant_squid:["Legendary",460], barreleye:["Legendary",580], blackfin_tuna:["Legendary",600],
-  sailfish:["Legendary",750], arapaima:["Legendary",900], giant_oarfish:["Legendary",1105], bluntnose_sixgill_shark:["Legendary",1170],
-  smalltooth_sawfish:["Legendary",1170], black_marlin:["Legendary",1185], blue_marlin:["Legendary",1200], greenland_shark:["Legendary",1205],
-  whale_shark:["Legendary",1325],
-  peppermint_angelfish:["Mythic",730], frilled_shark:["Mythic",1065], celestial_squid:["Mythic",1140], astral_oarfish:["Mythic",1200], coelacanth:["Mythic",1265],
-  bonito:["Unknown",0], hardtail:["Unknown",0],
-};
+let META = {}; // id -> [rarity, BaseCoins], filled from the catalog
 const RANK = { Common:1, Uncommon:2, Rare:3, Epic:4, Legendary:5, Mythic:6, Unknown:99 };
 const STORAGE_KEY = "bloxpier_fish_defects_v1";
 let flags = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
@@ -353,8 +318,9 @@ window.addEventListener("resize", () => {
   renderer.setSize(wrap.clientWidth, wrap.clientHeight);
 });
 
-loadCatalog().then(({models: parts}) => {
+loadCatalog().then(({models: parts, species}) => {
   models = parts;
+  META = Object.fromEntries(Object.values(species).map(sp => [sp.modelId, [sp.rarity, sp.coins]]));
   orderedIds = Object.keys(models).sort((a, b) => {
     const [ra, ca] = META[a] || ["Unknown", 0];
     const [rb, cb] = META[b] || ["Unknown", 0];

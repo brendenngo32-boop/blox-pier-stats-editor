@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blox Pier Stats Editor</title>
 <script src="config.js"></script>
-<script src="reference.js?v=3"></script>
+<script src="reference.js?v=4"></script>
 <style>
   :root {
     --navy: #163a5f; --navy-2: #1f4b78; --teal: #1f8a8a; --teal-soft: #d8efec;
@@ -482,7 +482,10 @@
 
 <script>
 const SECTIONS = {
-  RodEffectsConfig: "Advanced tackle", MapRaster: "Map grid", MapRasterSmooth: "Smoothed map grid",
+  RodEffectsConfig: "Advanced tackle", AreaLevels: "Area levels", FishScalingConfig: "Fish scaling",
+  FishRollConfig: "Fish roll reveal", FishingEventsConfig: "Bounties, frenzies & streaks", DiveConfig: "Spearfishing",
+  BossConfig: "Island bosses", IslandKeepersConfig: "Island keepers", IslandSkippersConfig: "Island skippers",
+  LifeguardQuips: "Lifeguard", PierGymConfig: "Training decks", PierLadderConfig: "Swim ladders", FirstUseHints: "First-use hints",
   MapConfig: "Map & landmarks", LocalsConfig: "Island locals", SideQuestConfig: "Side quests",
   FishingConfig: "Fishing & gear", FishConfig: "Fish species & spawns", SkiffConfig: "Tide Runner skiff",
   MarinaConfig: "Skiff fleet & upgrades", IslandFogConfig: "Island render & fog",
@@ -493,11 +496,11 @@ const SECTIONS = {
 };
 const ROBUX_NAMES = {
   StrengthTraining: "2x Strength Training", MasterAngler: "Master Angler", AnglersVIP: "Angler's VIP", AutoTrain: "Auto-Train",
-  ServerBoost: "Server Luck & XP Event", TrophyBaitPack: "Trophy Bait Pack", PotionBundle: "Potion Bundle II", SharkLure: "Shark Lure",
+  ServerBoost: "Server Luck & XP Event", TrophyBaitPack: "Trophy Bait Pack", PotionBundle: "Potion Bundle II", SharkLure: "Shark Lure", FishReroll: "Fish reroll",
 };
 // "Coming soon" while a pass or product ID is 0 (the game shop shows the same).
 function robuxStatus(mod, p, v) {
-  const isId = (mod === "MonetizationConfig" && /\.Id$/.test(p)) || (mod === "FishingConfig" && p === "TRAINING_GAMEPASS_ID");
+  const isId = (mod === "MonetizationConfig" && /\.Id$|\.ProductIds\[\d+\]$/.test(p)) || (mod === "FishingConfig" && (p === "TRAINING_GAMEPASS_ID" || p === "Expedition.DEEPSEA_GAMEPASS_ID"));
   if (!isId) return null;
   return Number(v) > 0 ? "On sale" : "Coming soon";
 }
@@ -510,6 +513,14 @@ const ISLAND_NAMES = {
 const ISLAND_ZONE_ISLANDS = [["skiff_canopy", "Rainforest Island"], ["isle_reef0", "Coral Cay"], ["isle_lantern1", "Mangrove Marsh"],
   ["isle_wreck2", "Shipwreck Cove"], ["isle_reef3", "Frostbite Island"], ["isle_wreck4", "Ember Atoll"], ["isle_lantern5", "Celestial Isle"]];
 for (const [id, name] of ISLAND_ZONE_ISLANDS) { ISLAND_NAMES[id + "_beach"] = name + " Beach & Dock"; ISLAND_NAMES[id + "_pier"] = name + " Pier"; }
+const AREA_NAMES = {
+  skiff_reef: "Reef Buoys", skiff_wreck: "Wreck Shoals", skiff_lantern: "Lantern Flats", skiff_kelp: "Kelp Banks", skiff_bluewater: "Bluewater Bank",
+  shallow_pier: "Shallow Pier", mid_pier: "Mid Pier", outer_pier: "Outer Pier", deep_water: "Deep Water End",
+  hut_dock: "Hut Dock", market_dock: "East Market Dock", southeast_jetties: "Southeast Jetties", blox: "Blox Island (worked out)",
+  home: "Home Waters", ocean_coast: "Coastal Waters", ocean_open: "Open Ocean", ocean_deep: "Deep Ocean",
+  dive_reef: "Spearhead Reef", expedition: "Deep Sea Expedition", deep_sea_expedition: "Deep Sea Expedition",
+};
+const areaName = (id) => ISLAND_NAMES[id] || AREA_NAMES[id] || human(id);
 const BOAT_NAMES = {
   tide_runner: "Tide Runner", reef_racer: "Reef Racer", backwater_scout: "Backwater Scout",
   offshore_hunter: "Offshore Hunter", frostbreaker: "Frostbreaker", ember_chaser: "Ember Chaser",
@@ -535,7 +546,10 @@ const INFO = [
 ];
 const GROUP_INFO = [
   { re: /^FishingConfig DifficultyTiers\[/, text: "Difficulty tiers set how the reeling minigame behaves. " + TIER_USE },
-  { re: /^FishingConfig LevelScaling\./, text: "Scales fight difficulty by the level gap (FishLevel - FishingLevel) so under-leveled players fight faster, tighter, heavier fish while remaining catchable, and scales catch coin/XP rewards with FishLevel." },
+  { re: /^FishingConfig LevelScaling\./, text: "Scales fight difficulty by the level gap (FishLevel - FishingLevel) so under-leveled players fight faster, tighter, heavier fish while remaining catchable, and scales catch coin/XP rewards with FishLevel. How far fish rise to follow the player is under Fish scaling." },
+  { re: /^AreaLevels /, text: "The one place area levels are set. The map, Fish Index, gates and fish levels all follow it. A fish level range edited directly under Fish species & spawns wins over this for that zone." },
+  { re: /^FishScalingConfig /, text: "Fish rise toward the player's own strength: Fishing Level, plus how good their Strength and gear are for that level. The area's Lift (Area levels) limits how far they rise." },
+  { re: /^(IslandSkippersConfig|SideQuestConfig) Chains\./, text: "Island skipper quests appear under both Island skippers and Side quests because the game shares one list. Change them in Side quests, and test the quest in Studio." },
   { re: /^FishingConfig (?:MAX_REBIRTHS|RebirthRequirements)/, text: "Rebirths 1 to 6 unlock the six outer islands sequentially (Coral Cay through Celestial Isle); main pier sections stay open from Lv 1." },
   { re: /^IslandFogConfig (?:Clearance|FogBand|ActiveDistance|EmitterRate|BankSpacing|FogHeight)$/, text: "Controls client island fog rings and rendering distances. Changes update already-running players live without rejoining." },
   { re: /^IslandFogConfig Rings\[/, text: "Controls where this island renders in (Radius) and hides out (ExitRadius). Explicit Radius/ExitRadius overrides take priority over Clearance and FogBand, clamped so neighbors never overlap." },
@@ -695,22 +709,25 @@ function flash(text, err) {
 }
 
 const families = [
- ["Fishing",["FishingConfig","RodEffectsConfig","FishConfig","FishingCastAnimation","BeltCharms"]],
- ["Travel & locations",["SkiffConfig","MarinaConfig","IslandFogConfig","ZonesConfig","IslandZonesConfig","MapConfig","MapRaster","MapRasterSmooth"]],
- ["Events & bosses",["WeatherConfig","StormConfig","SharkConfig","CatfishConfig"]],
- ["Progress & rewards",["FishFarmConfig","TradingCards","QuestConfig","SideQuestConfig","LocalsConfig","CartConfig","CharacterConfig","TitlesConfig","EmoteConfig"]],
+ ["Fishing",["FishingConfig","FishScalingConfig","RodEffectsConfig","FishConfig","FishingEventsConfig","FishRollConfig","DiveConfig","FishingCastAnimation","BeltCharms"]],
+ ["Travel & locations",["AreaLevels","SkiffConfig","MarinaConfig","IslandFogConfig","ZonesConfig","IslandZonesConfig","MapConfig","PierLadderConfig"]],
+ ["Events & bosses",["WeatherConfig","StormConfig","BossConfig","SharkConfig","CatfishConfig"]],
+ ["Progress & rewards",["FishFarmConfig","TradingCards","QuestConfig","SideQuestConfig","IslandKeepersConfig","IslandSkippersConfig","PierGymConfig","LocalsConfig","LifeguardQuips","CartConfig","CharacterConfig","TitlesConfig","EmoteConfig"]],
  ["Robux (aid-only)",["MonetizationConfig"]]
 ];
 let category="";
 function classify(mod,p) {
- if(mod==="FishFarmConfig")return p.startsWith("Pond")?"Pond upgrades":p.startsWith("Slot")?"Slot purchases":"Farm income & bank";
+ if(mod==="FishFarmConfig")return /^Pond(Capacities|Prices)/.test(p)?"Pond upgrades":p.startsWith("Slot")?"Slot purchases":"Farm income & bank";
  const root=p.split(/[.[]/)[0];
  if(mod==="FishingConfig"){
   if(/^Reels|^Lines|^Baits/.test(root)) return ({Reels:"Standard rods",Lines:"Line shop",Baits:"Reusable lures"})[root];
   if(/^LineRun|^MINIGAME|^Difficulty/.test(root))return "Reeling & line runs";
   if(/^TrophyBait|TROPHY_BAIT/.test(root))return "Trophy Bait";
   if(/^AUTO_TRAIN/.test(root))return "Boosts & passes";
-  if(/^Paragon|^FishingMilestones/.test(root))return "Leveling & rebirth";
+  if(/^TierII/.test(root))return "Boosts & passes";
+  if(/^Paragon|^FishingMilestones|^MAX_LEVEL$/.test(root))return "Leveling & rebirth";
+  if(/^Early|^STARTER_/.test(root))return "New player help";
+  if(/^FightLevels|^IdleReel/.test(root))return "Reeling & line runs";
   if(/^CAST|^Cast|CHARGE|CAST_|BOBBER/.test(root))return "Casting & floats";
   if(/^Ambient/.test(root))return "Swimming fish";
   if(/^Expedition/.test(root))return "Deep Sea Expedition";
@@ -719,14 +736,19 @@ function classify(mod,p) {
   if(/SEASON|TEMP|Temperature|DAY_NIGHT|COLD|Season|WATER/.test(root))return "Time & water";
   return "Bites, luck & mutations";
  }
- if(mod==="MonetizationConfig")return root==="GamePasses"?"Game passes":root==="Products"?"Developer products":"Purchase safety";
+ if(mod==="MonetizationConfig")return root==="GamePasses"?"Game passes":root==="Products"||root==="FishReroll"?"Developer products":"Purchase safety";
  if(mod==="RodEffectsConfig"&&(p.startsWith("Astral.")||p==="Packs.starfall.Price"))return "Astral Encounter";
  if(mod==="RodEffectsConfig")return ({Rods:"Rods & abilities",Abilities:"Rods & abilities",Lines:"Lines",LinePerks:"Lines",Packs:"Consumable bait",PackSize:"Consumable bait",LurePerks:"Reusable lures",Unlocks:"Achievements",Limits:"Balance limits"})[root]||human(root);
- if(mod==="FishConfig")return ({Species:"Species",LevelBands:"Fish levels",SectionSpawnWeights:"Area spawns",ExpeditionSpawnWeights:"Expedition spawns"})[root]||"Appearance";
+ if(mod==="FishConfig")return ({Species:"Species",LevelBands:"Fish levels",SectionSpawnWeights:"Area spawns",ExpeditionSpawnWeights:"Expedition spawns",ShoreWeights:"Area spawns",ZoneValueMultipliers:"Area pay",PersonalWaters:"Area pay",Sharks:"Fish lists",OpenSeaOnly:"Fish lists",ArchivedSpecies:"Unreleased fish"})[root]||"Appearance";
  if(mod==="MapConfig")return root==="POIs"?"Landmarks":"Map bounds";
  if(mod==="SkiffConfig")return root==="Routes"?(/^isle_/.test(p.split(".")[1]||"")?"Islands":"Buoy areas"):"Boat & party";
  if(mod==="MarinaConfig")return root==="Boats"?"Skiffs":(root==="UpgradePrices"||root==="PerLevel")?"Upgrades":"General";
  if(mod==="IslandFogConfig")return root==="Rings"?"Island rings":"Global render & fog";
+ if(mod==="AreaLevels"){const id=p.split(".")[1];return /^(isle_|skiff_canopy)/.test(id)?"Islands":/^skiff_/.test(id)?"Buoy areas":/^(home|ocean_|expedition|dive_)/.test(id)?"Open water":"Blox Island";}
+ if(mod==="BossConfig")return ({Bosses:"Boss fights",Moves:"Special moves",Swim:"Swimming look",Champion:"Weekly champion"})[root]||"Shared fight rules";
+ if(mod==="DiveConfig")return ({Harpoons:"Harpoon guns",Kinds:"Scuba sets",Pool:"Reef fish",PoolWeight:"Reef fish",Fish:"Reef fish",Health:"Reef fish",SizeHealth:"Reef fish"})[root]||"Dive rules";
+ if(mod==="FishingEventsConfig")return ({Variety:"Variety streak",Bounty:"Wanted fish",HotFish:"Wanted fish",Twitch:"Twitching"})[root]||"Feeding frenzies";
+ if(mod==="WeatherConfig")return /^WaterEvent/.test(root)?"Water events":"Weather";
  return "";
 }
 function describe(mod,p){
@@ -738,8 +760,7 @@ function describe(mod,p){
    return {group:island+" · "+area+" area"+(box[3]==="1"?"":" #"+box[3]),name:["Min X","Max X","Min Z","Max Z"][Number(box[4])-1],cat,
     help:{unit:"studs",text:"World "+(Number(box[4])<=2?"X":"Z")+" edge of the flat box that counts as this island's "+area+" zone. "+(area==="Pier"?"Casts inside a Pier box use the Pier fish list.":"Casts inside it (and outside the Pier box) use the Beach & Dock fish list.")}};
   }
-  const tips={PierLevelBonus:["levels","Extra Fishing Levels the Pier zone needs on top of the island's own level (Routes.<island>.Zone.RequiredFishingLevel in Tide Runner skiff). Beach & Dock needs the island's level; both need its Rebirth. Read when a server starts, so it changes on new servers."],
-   BeachFishCap:["fish","Swimming fish kept in each island's Beach & Dock zone while someone is on that island."],
+  const tips={BeachFishCap:["fish","Swimming fish kept in each island's Beach & Dock zone while someone is on that island."],
    PierFishCap:["fish","Swimming fish kept in each island's Pier zone while someone is on that island."]};
   if(tips[p])return {group:"Zone rules",name:human(p),cat,help:{unit:tips[p][0],text:tips[p][1]}};
  }
@@ -748,7 +769,7 @@ function describe(mod,p){
   if(match){
    const i=Number(match[2]), slots=match[1]==="SlotUnlockCosts", limit=match[1]==="PondCapacities";
    const pond=["","Dockside Tub","Harbor Pond","Koi Garden","Coral Lagoon","Crystal Springs","Astral Sanctuary"][i];
-   const text=slots?(i<=2?"The first two slots are free.":"Cost to unlock this slot after the previous one. A larger pond increases capacity only."):limit?"Maximum slots for this pond. Use increasing whole numbers from 2 through 25. Invalid sequences fall back to defaults.":i===1?"The starter pond is free.":"Purchase after unlocking every slot in the previous pond."+(i===6?" Requires one rebirth.":"");
+   const text=slots?(i===1?"The first slot is free.":"Cost to unlock this slot after the previous one. A larger pond increases capacity only."):limit?"Maximum slots for this pond. Use increasing whole numbers from 2 through 25. Invalid sequences fall back to defaults.":i===1?"The starter pond is free.":"Purchase after unlocking every slot in the previous pond."+(i===6?" Requires one rebirth.":"");
    return {group:cat,name:slots?"Slot "+i:pond+(limit?" · Capacity":" · Price"),cat,help:{unit:limit?"slots":"coins",text}};
   }
  }
@@ -773,12 +794,26 @@ function describe(mod,p){
   sp.group=p.includes(".")?(ROBUX_NAMES[id]||human(id)):cat;
   const last=p.split(".").pop();
   sp.name=({Id:"Roblox ID",XP:"XP multiplier",Luck:"Luck multiplier",XPMultiplier:"XP multiplier",DurationSeconds:"Length",MaxStackSeconds:"Longest stack",SecondsEach:"Time per potion",DelaySeconds:"Delay",Charges:"Charges",ExtraCartRodSlots:"Extra cart rod slots",MAX_PROCESSED_RECEIPTS:"Receipts remembered per player"})[last]||human(last);
+  if(p.startsWith("FishReroll.")){sp.group=ROBUX_NAMES.FishReroll;const step=last.match(/^ProductIds\[(\d+)\]$/);if(step)sp.name="Reroll "+step[1]+" · Roblox ID";}
  }
  if(mod==="FishConfig" && p.startsWith("Species."))sp.group=human(p.split(".")[1]);
  if(mod==="FishConfig" && p.startsWith("LevelBands.")){
    const zone=p.split(".")[1].split("[")[0];
    sp.group="Fish level ranges";
    sp.name=(ISLAND_NAMES[zone]||human(zone))+" · "+(p.endsWith("[1]")?"Minimum":"Maximum");
+ }
+ if(mod==="FishConfig" && /^(ZoneValueMultipliers|PersonalWaters|ShoreWeights)\./.test(p)){
+   const [root,zone,rest]=p.split("."), bounty=rest&&rest.match(/^Bounty\[(\d+)\]$/);
+   sp.group=({ZoneValueMultipliers:"Coin and XP multiplier by island",PersonalWaters:"Personal waters › "+areaName(zone),ShoreWeights:"Shore weights › "+areaName(zone)})[root];
+   sp.name=root==="ZoneValueMultipliers"?areaName(zone):bounty?"Pay multiplier · Rebirth "+bounty[1]:human(rest);
+ }
+ if(mod==="AreaLevels")sp.group=areaName(p.split(".")[1]);
+ if(mod==="FishingEventsConfig" && p.startsWith("IslandFrenzies."))sp.group=areaName(p.split(".")[1])+" frenzy";
+ if(mod==="IslandKeepersConfig" && p.startsWith("List[")){sp.group=areaName(p.slice(5,p.indexOf("]")))+" keeper";sp.name=sp.name.replace(/^Quest · /,"Quest ");}
+ if(mod==="DiveConfig"){
+   const fish=p.match(/^Pool\[(\d+)\]\[([2-4])\]$/), id=fish&&typeof diveRoster!=="undefined"&&diveRoster[Number(fish[1])-1];
+   if(fish){sp.group="Reef fish › "+(id?human(id):"#"+fish[1]);sp.name=["Weight","Shallowest","Deepest"][Number(fish[2])-2];}
+   if(p.startsWith("Kinds.")){const bits=p.split(".");sp.group="Scuba › "+human(bits[3]||bits[1]);sp.name=human(bits.pop());}
  }
  if(mod==="CharacterConfig")sp.name=human(p.split(".")[1].split("[")[0])+" "+sp.name;
  if(p.includes("RarityDistanceBands"))sp.group="Visible fish · distance bands";
@@ -794,7 +829,7 @@ function describe(mod,p){
   sp.name="Slot "+slot[2]+(fish?" · "+human(fish.id || fish):"")+" · Weight";
  }
  const help=reference(mod,p,infoFor(INFO,mod,p)) || {unit:"setting",text:"New setting from the game. Check the source path before changing its default."};
- if(slot) return {...sp,cat,help:{...help,text:help.text+" Fish names follow the December 16 Studio snapshot. Verify the slot if the roster changed."}};
+ if(slot) return {...sp,cat,help:{...help,text:help.text+" Fish names follow the December 26 Studio snapshot. Verify the slot if the roster changed."}};
  return {...sp,cat,help};
 }
 function zoneWeightKey(zoneId, idx) {
@@ -1216,8 +1251,8 @@ async function loadFeedback() {
 }
 
 // ---------- zones & 3D fish models ----------
-// Island zones match Studio draft v766: Beach & Dock needs the island's Fishing Level, the Pier 10 more
-// (IslandZonesConfig.PierLevelBonus); both need its Rebirth. The whole-island list is the fallback the
+// Levels match Studio draft 1287 (AreaLevels). Beach & Dock and Pier both need the island's own Fishing Level and Rebirth.
+// Fish can rise above these levels to follow a stronger angler (FishScalingConfig). The whole-island list is the fallback the
 // game uses for boat casts near the island, the Index and rebirth hints.
 const ZONE_GROUPS = [
   ["Blox Island · Pier", [
@@ -1232,53 +1267,53 @@ const ZONE_GROUPS = [
     ["southeast_jetties", "Southeast Jetties (Lv 3–5)"],
   ]],
   ["Rainforest Island", [
-    ["skiff_canopy_beach", "Rainforest Island Beach & Dock (Lv 11+ · fish Lv 10–13)"],
-    ["skiff_canopy_pier", "Rainforest Island Pier (Lv 21+ · fish Lv 10–13)"],
+    ["skiff_canopy_beach", "Rainforest Island Beach & Dock (Lv 10–13)"],
+    ["skiff_canopy_pier", "Rainforest Island Pier (Lv 10–13)"],
     ["skiff_canopy", "Rainforest Island · whole island (fallback)"],
   ]],
   ["Coral Cay (Rebirth 1)", [
-    ["isle_reef0_beach", "Coral Cay Beach & Dock (Rebirth 1 · Lv 1+ · fish Lv 17–20)"],
-    ["isle_reef0_pier", "Coral Cay Pier (Rebirth 1 · Lv 11+ · fish Lv 17–20)"],
+    ["isle_reef0_beach", "Coral Cay Beach & Dock (Rebirth 1 · Lv 17–20)"],
+    ["isle_reef0_pier", "Coral Cay Pier (Rebirth 1 · Lv 17–20)"],
     ["isle_reef0", "Coral Cay · whole island (fallback)"],
   ]],
   ["Mangrove Marsh (Rebirth 2)", [
-    ["isle_lantern1_beach", "Mangrove Marsh Beach & Dock (Rebirth 2 · Lv 1+ · fish Lv 32–36)"],
-    ["isle_lantern1_pier", "Mangrove Marsh Pier (Rebirth 2 · Lv 11+ · fish Lv 32–36)"],
+    ["isle_lantern1_beach", "Mangrove Marsh Beach & Dock (Rebirth 2 · Lv 32–36)"],
+    ["isle_lantern1_pier", "Mangrove Marsh Pier (Rebirth 2 · Lv 32–36)"],
     ["isle_lantern1", "Mangrove Marsh · whole island (fallback)"],
   ]],
   ["Shipwreck Cove (Rebirth 3)", [
-    ["isle_wreck2_beach", "Shipwreck Cove Beach & Dock (Rebirth 3 · Lv 1+ · fish Lv 48–52)"],
-    ["isle_wreck2_pier", "Shipwreck Cove Pier (Rebirth 3 · Lv 11+ · fish Lv 48–52)"],
+    ["isle_wreck2_beach", "Shipwreck Cove Beach & Dock (Rebirth 3 · Lv 48–52)"],
+    ["isle_wreck2_pier", "Shipwreck Cove Pier (Rebirth 3 · Lv 48–52)"],
     ["isle_wreck2", "Shipwreck Cove · whole island (fallback)"],
   ]],
   ["Frostbite Island (Rebirth 4)", [
-    ["isle_reef3_beach", "Frostbite Island Beach & Dock (Rebirth 4 · Lv 1+ · fish Lv 64–68)"],
-    ["isle_reef3_pier", "Frostbite Island Pier (Rebirth 4 · Lv 11+ · fish Lv 64–68)"],
+    ["isle_reef3_beach", "Frostbite Island Beach & Dock (Rebirth 4 · Lv 64–68)"],
+    ["isle_reef3_pier", "Frostbite Island Pier (Rebirth 4 · Lv 64–68)"],
     ["isle_reef3", "Frostbite Island · whole island (fallback)"],
   ]],
   ["Ember Atoll (Rebirth 5)", [
-    ["isle_wreck4_beach", "Ember Atoll Beach & Dock (Rebirth 5 · Lv 1+ · fish Lv 80–84)"],
-    ["isle_wreck4_pier", "Ember Atoll Pier (Rebirth 5 · Lv 11+ · fish Lv 80–84)"],
+    ["isle_wreck4_beach", "Ember Atoll Beach & Dock (Rebirth 5 · Lv 80–84)"],
+    ["isle_wreck4_pier", "Ember Atoll Pier (Rebirth 5 · Lv 80–84)"],
     ["isle_wreck4", "Ember Atoll · whole island (fallback)"],
   ]],
   ["Celestial Isle (Rebirth 6)", [
-    ["isle_lantern5_beach", "Celestial Isle Beach & Dock (Rebirth 6 · Lv 1+ · fish Lv 95–100)"],
-    ["isle_lantern5_pier", "Celestial Isle Pier (Rebirth 6 · Lv 11+ · fish Lv 95–100)"],
+    ["isle_lantern5_beach", "Celestial Isle Beach & Dock (Rebirth 6 · Lv 95–100)"],
+    ["isle_lantern5_pier", "Celestial Isle Pier (Rebirth 6 · Lv 95–100)"],
     ["isle_lantern5", "Celestial Isle · whole island (fallback)"],
   ]],
   ["Buoys", [
-    ["skiff_reef", "Reef Buoy (Lv 3–5)"],
-    ["skiff_wreck", "Wreck Buoy (Lv 6–8)"],
-    ["skiff_lantern", "Lantern Flats Buoy (Lv 9–11)"],
-    ["skiff_kelp", "Kelp Buoy (Lv 12–15)"],
-    ["skiff_bluewater", "Bluewater Bank Buoy (Lv 16–19)"],
+    ["skiff_reef", "Reef Buoys (Lv 3–5)"],
+    ["skiff_wreck", "Wreck Shoals (Lv 6–8)"],
+    ["skiff_lantern", "Lantern Flats (Lv 9–11)"],
+    ["skiff_kelp", "Kelp Banks (Lv 12–15)"],
+    ["skiff_bluewater", "Bluewater Bank (Lv 16–19)"],
   ]],
-  ["Expeditions", [["expedition", "Deep Sea Expedition"]]],
+  ["Expeditions", [["expedition", "Deep Sea Expedition (fish match the angler)"]]],
   ["Open Ocean", [
     ["home", "Home Waters (Lv 1–4)"],
     ["ocean_coast", "Coastal Waters (Lv 2–5)"],
-    ["ocean_open", "Open Sea (Lv 6–11)"],
-    ["ocean_deep", "Deep Ocean (Lv 12–18)"],
+    ["ocean_open", "Open Ocean (Lv 8+ · fish match the angler)"],
+    ["ocean_deep", "Deep Ocean (Lv 18+ · fish match the angler)"],
   ]],
 ];
 const ISLAND_ROUTE_IDS = ["skiff_canopy", "isle_reef0", "isle_lantern1", "isle_wreck2", "isle_reef3", "isle_wreck4", "isle_lantern5"];

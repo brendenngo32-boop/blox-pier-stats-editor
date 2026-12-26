@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -37,8 +36,8 @@ test("Feedback tab loads reports and renders player text as plain text", async (
 
 function loadReference() {
   const ctx = {};
-  vm.runInNewContext(`${refSource}\nthis.__ref = reference; this.__roster = spawnRoster;`, ctx);
-  return { reference: ctx.__ref, spawnRoster: ctx.__roster };
+  vm.runInNewContext(`${refSource}\nthis.__ref = reference; this.__roster = spawnRoster; this.__dive = diveRoster;`, ctx);
+  return { reference: ctx.__ref, spawnRoster: ctx.__roster, diveRoster: ctx.__dive };
 }
 
 function loadIndexHelpers() {
@@ -46,7 +45,7 @@ function loadIndexHelpers() {
   assert.ok(scripts.length > 0, "Expected inline <script> in docs/index.html");
   const mainScript = scripts[scripts.length - 1];
   // Extract pure metadata/formatting helpers before DOM-binding calls.
-  const { reference, spawnRoster } = loadReference();
+  const { reference, spawnRoster, diveRoster } = loadReference();
   const noop = () => ({});
   const elStub = () => new Proxy({}, {
     get: (_t, k) => (k === "classList" ? { toggle: noop, add: noop, remove: noop } : k === "style" ? {} : noop),
@@ -65,6 +64,7 @@ function loadIndexHelpers() {
     fetch: async () => ({ json: async () => ({}) }),
     reference,
     spawnRoster,
+    diveRoster,
     setTimeout,
     clearTimeout,
     innerWidth: 1280,
@@ -95,8 +95,8 @@ test("defaults.json includes IslandFogConfig, MarinaConfig, and all 6 outer isla
   assert.equal(defaults.IslandFogConfig["Rings[BloxIsland].InArchipelago"], undefined);
 
   assert.ok(defaults.MarinaConfig, "MarinaConfig missing from defaults.json");
-  assert.equal(defaults.MarinaConfig.RentalFare, 250);
-  assert.equal(defaults.MarinaConfig["UpgradePrices[1]"], 600);
+  assert.equal(defaults.MarinaConfig.RentalFare, 938);
+  assert.equal(defaults.MarinaConfig["UpgradePrices[1]"], 2250);
   for (const id of ["tide_runner", "reef_racer", "backwater_scout", "offshore_hunter", "frostbreaker", "ember_chaser", "celestial_voyager"]) {
     assert.ok(defaults.MarinaConfig[`Boats.${id}.Price`] > 0, `Missing price for ${id}`);
   }
@@ -190,7 +190,7 @@ test("website includes detailed explanations, group tips, and backend guide", ()
 });
 
 test("defaults.json syncs open main pier, bumped levels, LevelScaling, and Rebirths 1-6 outer islands", () => {
-  // Values follow the Studio code (re-exported 2026-12-14 from draft v685, which has the later economy rebalance).
+  // Values follow the Studio code (re-exported 2026-12-26 from draft 1287, with the EconomyCurve price tiers).
   assert.equal(defaults.ZonesConfig["Zones[mid_pier].UnlockedByDefault"], true);
   assert.equal(defaults.ZonesConfig["Zones[outer_pier].UnlockedByDefault"], true);
   assert.equal(defaults.ZonesConfig["Zones[outer_pier].RequiredFishingLevel"], 10);
@@ -221,13 +221,14 @@ test("defaults.json syncs open main pier, bumped levels, LevelScaling, and Rebir
 
   assert.equal(defaults.FishingConfig.MAX_REBIRTHS, 6);
   assert.equal(defaults.FishingConfig["RebirthRequirements[1].RequiredFishingLevel"], 20);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[4].Coins"], 900000);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[5].Coins"], 1800000);
-  assert.equal(defaults.FishingConfig["RebirthRequirements[6].Coins"], 4000000);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[4].Coins"], 1.5e15);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[5].Coins"], 1.5e22);
+  assert.equal(defaults.FishingConfig["RebirthRequirements[6].Coins"], 1e27);
   assert.equal(defaults.FishingConfig["RebirthRequirements[6].RequiredFishingLevel"], 100);
 
   assert.equal(defaults.FishingConfig["LevelScaling.Enabled"], true);
-  assert.equal(defaults.FishingConfig["LevelScaling.MaxFishLevel"], 105);
+  assert.equal(defaults.FishingConfig["LevelScaling.MaxFishLevel"], 500);
+  assert.equal(defaults.FishingConfig["LevelScaling.DepthLevel"], 105);
   assert.equal(defaults.FishingConfig["LevelScaling.UnderLevelSpeedPerLevel"], 0.045);
   assert.equal(defaults.FishingConfig["LevelScaling.RewardCoinsPerLevel"], 0.06);
   assert.equal(defaults.FishingConfig["LevelScaling.RewardXPPerLevel"], 0.08);
@@ -306,7 +307,7 @@ test("fish-models.json and Islands drag-and-drop view with 3D previews are wired
   const fishModelsPath = path.join(rootDir, "docs", "fish-models.json");
   assert.ok(fs.existsSync(fishModelsPath), "Missing docs/fish-models.json");
   const fm = JSON.parse(fs.readFileSync(fishModelsPath, "utf8"));
-  assert.equal(Object.keys(fm.models || {}).length, 128);
+  assert.equal(Object.keys(fm.models || {}).length, 149);
   assert.ok(Object.keys(fm.species || {}).length >= 48);
   assert.ok(fm.models.astral_oarfish && fm.species.astral_oarfish);
   for (const [id, sp] of Object.entries(fm.species)) {
@@ -334,7 +335,7 @@ test("fish-models.json and Islands drag-and-drop view with 3D previews are wired
 test("Astral Encounter groups the single bait price, hook rules and allowed waters", () => {
   const { describe } = loadIndexHelpers();
   const cfg = defaults.RodEffectsConfig;
-  assert.equal(cfg["Packs.starfall.Price"], 50000);
+  assert.equal(cfg["Packs.starfall.Price"], 5000000);
   assert.equal(cfg["Astral.Chance"], 1);
   assert.equal(cfg["Astral.Locations.ocean_open"], true);
   const keys = Object.keys(cfg).filter(k => k.startsWith("Astral.") || k === "Packs.starfall.Price");
@@ -392,7 +393,7 @@ const OVERHAUL_FISHING_KEYS = [
   "Paragon.BaseFishingLevel", "Paragon.FishingLevelPerParagon", "Paragon.RequiredStrengthLevel",
   "ParagonPerks.CoinsPer", "ParagonPerks.XPPer", "ParagonPerks.LuckPer", "ParagonPerks.MaxLevels",
   "FishingMilestones.Every", "FishingMilestones.MaxMilestones", "FishingMilestones.LuckPerMilestone", "FishingMilestones.XPPerMilestone",
-  "TrophyBait.BasePrice", "TrophyBait.RebirthGrowth", "TrophyBait.ChargesPerPack", "TrophyBait.MaxCharges", "TrophyBait.SpeciesChance",
+  "TrophyBait.BasePrice", "TrophyBait.RebirthGrowth", "TrophyBait.ChargesPerPack", "TrophyBait.MaxCharges", "TrophyBait.SizeCap",
   "TROPHY_BAIT_MAX_CHARGES", "POTION_PRICE_REBIRTH_GROWTH", "AUTO_TRAIN_TAPS_PER_SECOND",
   "STRENGTH_LEVEL_XP_KNEE_LEVEL", "STRENGTH_LEVEL_XP_LATE_BONUS_PER_LEVEL", "STRENGTH_LEVEL_XP_MAX_LEVEL",
   "STRENGTH_LINE_BUFFER_CAP", "STRENGTH_LINE_BUFFER_HALF_LEVEL", "FISHING_TRAINING_XP_LATE_BONUS_PER_LEVEL", "FISHING_TRAINING_XP_LATE_MAX_LEVELS",
@@ -402,16 +403,18 @@ const MONETIZATION_KEYS = [
   "GamePasses.AnglersVIP.ExtraCartRodSlots", "GamePasses.AutoTrain.Id", "Products.ServerBoost.Id", "Products.ServerBoost.DurationSeconds",
   "Products.ServerBoost.Luck", "Products.ServerBoost.XP", "Products.ServerBoost.MaxStackSeconds", "Products.TrophyBaitPack.Id",
   "Products.TrophyBaitPack.Charges", "Products.PotionBundle.Id", "Products.PotionBundle.SecondsEach", "Products.SharkLure.Id", "Products.SharkLure.DelaySeconds",
+  "FishReroll.BasePrice", "FishReroll.MaxRerolls", ...Array.from({ length: 10 }, (_, i) => `FishReroll.ProductIds[${i + 1}]`),
 ];
 const FALLBACK_HELP = "New setting from the game. Check the source path before changing its default.";
 
-test("defaults.json carries the progression overhaul and every Robux setting (Studio draft v685)", () => {
+test("defaults.json carries the progression overhaul and every Robux setting (Studio draft 1287)", () => {
   for (const k of OVERHAUL_FISHING_KEYS) assert.ok(k in defaults.FishingConfig, "FishingConfig missing " + k);
-  assert.equal(defaults.FishingConfig["Paragon.BaseCoins"], 2000000);
+  assert.equal(defaults.FishingConfig["Paragon.BaseCoins"], 5e26);
   assert.equal(defaults.FishingConfig["TrophyBait.BasePrice"], 2500);
   assert.ok(defaults.MonetizationConfig, "MonetizationConfig missing");
   assert.deepEqual(Object.keys(defaults.MonetizationConfig).sort(), [...MONETIZATION_KEYS].sort());
-  for (const k of MONETIZATION_KEYS.filter((k) => k.endsWith(".Id"))) assert.equal(defaults.MonetizationConfig[k], 0, k + " should still be 0");
+  for (const k of MONETIZATION_KEYS.filter((k) => k.endsWith(".Id"))) assert.ok(defaults.MonetizationConfig[k] > 0, k + " is on sale");
+  for (let i = 1; i <= 10; i++) assert.equal(defaults.MonetizationConfig[`FishReroll.ProductIds[${i}]`], 0, "reroll " + i + " has no product yet");
 });
 
 test("Robux settings get their own section, groups and plain-language help", () => {
@@ -438,6 +441,8 @@ test("pass and product IDs of 0 read Coming soon; a real ID reads On sale", () =
   assert.equal(ui.robuxStatus("MonetizationConfig", "Products.SharkLure.Id", 0), "Coming soon");
   assert.equal(ui.robuxStatus("MonetizationConfig", "GamePasses.AutoTrain.Id", 123456), "On sale");
   assert.equal(ui.robuxStatus("FishingConfig", "TRAINING_GAMEPASS_ID", 0), "Coming soon");
+  assert.equal(ui.robuxStatus("MonetizationConfig", "FishReroll.ProductIds[1]", 0), "Coming soon");
+  assert.equal(ui.robuxStatus("FishingConfig", "Expedition.DEEPSEA_GAMEPASS_ID", 5), "On sale");
   assert.equal(ui.robuxStatus("MonetizationConfig", "Products.SharkLure.DelaySeconds", 20), null);
   assert.equal(ui.robuxStatus("FishConfig", "Species.pinfish.BaseCoins", 0), null);
 });
@@ -447,7 +452,7 @@ test("new progression values sort into the right Fishing & gear filters with hel
   for (const k of ["Paragon.BaseCoins", "ParagonPerks.XPPer", "RebirthPerks[2].Coins", "FishingMilestones.Every", "STRENGTH_LINE_BUFFER_CAP", "STRENGTH_LEVEL_XP_KNEE_LEVEL"]) {
     assert.equal(ui.classify("FishingConfig", k), "Leveling & rebirth", k);
   }
-  for (const k of ["TrophyBait.BasePrice", "TrophyBait.SpeciesChance", "TROPHY_BAIT_MAX_CHARGES"]) assert.equal(ui.classify("FishingConfig", k), "Trophy Bait", k);
+  for (const k of ["TrophyBait.BasePrice", "TrophyBait.SizeCap", "TROPHY_BAIT_MAX_CHARGES"]) assert.equal(ui.classify("FishingConfig", k), "Trophy Bait", k);
   for (const k of ["POTION_PRICE_REBIRTH_GROWTH", "AUTO_TRAIN_TAPS_PER_SECOND"]) assert.equal(ui.classify("FishingConfig", k), "Boosts & passes", k);
   assert.equal(ui.describe("FishingConfig", "RebirthPerks[3].Coins").group, "Rebirth perks");
   assert.equal(ui.describe("FishingConfig", "RebirthPerks[3].Coins").name, "Rebirth 3 · Coins");
@@ -497,37 +502,40 @@ test("Fish Farm lists paid slots separately from pond limits and prices", () => 
  const f=defaults.FishFarmConfig;
  assert.ok(f,"Missing Fish Farm");
  assert.deepEqual([1,2,3,4,5,6].map(i=>f[`PondCapacities[${i}]`]),[6,9,12,16,20,25]);
- assert.equal(f["PondPrices[6]"],5000000);
- for(let i=3;i<=25;i++) assert.ok(f[`SlotUnlockCosts[${i}]`]>0);
+ assert.equal(f["PondPrices[6]"],1.2500000000000002e27);
+ assert.equal(f["SlotUnlockCosts[1]"],0);
+ assert.match(describe("FishFarmConfig","SlotUnlockCosts[1]").help.text,/free/i);
+ assert.doesNotMatch(describe("FishFarmConfig","SlotUnlockCosts[2]").help.text,/free/i);
+ for(let i=2;i<=25;i++) assert.ok(f[`SlotUnlockCosts[${i}]`]>0);
  assert.match(describe("FishFarmConfig","PondPrices[6]").help.text,/rebirth/i);
  assert.match(describe("FishFarmConfig","SlotUnlockCosts[7]").name,/7/);
 });
 
-// ---------- 2026-12-16 island Beach & Dock / Pier zones and 69 island fish (Studio draft v766) ----------
+// ---------- 2026-12-16 island Beach & Dock / Pier zones and 69 island fish (weights from Studio draft 1287) ----------
 const STUDIO_ISLAND_POOLS = {
-  skiff_canopy: "piranha:22 peacock_bass:16 discus:13 mangrove_snapper:14 snook:10 juvenile_tarpon:8 ladyfish:6 arowana:7 electric_eel:2.5 tarpon:1 arapaima:0.8",
-  isle_reef0: "sergeant_major:28 florida_pompano:22 mangrove_snapper:20 bonefish:16 red_snapper:14 blue_tang:18 yellow_tang:18 ocellaris_clownfish:18 stoplight_parrotfish:11 moorish_idol:11 queen_angelfish:11 mandarinfish:6 clarion_angelfish:6 giant_trevally:6 humphead_wrasse:2.5 peppermint_angelfish:0.35 whale_shark:0.8 reef_manta_ray:2.5",
-  isle_lantern1: "striped_mullet:25 mangrove_snapper:24 snook:23 juvenile_tarpon:17 ladyfish:10 tarpon:1 mudskipper:18 archerfish:11 four_eyed_fish:11 bonnethead_shark:11 mangrove_killifish:6 barramundi:6 lemon_shark:6 alligator_gar:2.5 goliath_grouper:2.5 smalltooth_sawfish:0.8",
-  isle_wreck2: "gray_triggerfish:28 sheepshead:24 barracuda:22 cobia:18 almaco_jack:8 french_grunt:18 black_sea_bass:18 atlantic_spadefish:18 porkfish:18 green_moray:11 conger_eel:11 wreckfish:6 sand_tiger_shark:6 warsaw_grouper:2.5 bluntnose_sixgill_shark:0.8 frilled_shark:0.35",
-  isle_reef3: "tautog:32 black_drum:22 sheepshead:20 blue_runner:16 almaco_jack:10 capelin:18 pacific_herring:18 arctic_cod:18 pollock:18 shorthorn_sculpin:18 atlantic_cod:11 arctic_char:11 lumpfish:11 atlantic_wolffish:6 atlantic_halibut:6 antarctic_icefish:2.5 antarctic_toothfish:2.5 greenland_shark:0.8",
-  isle_wreck4: "red_snapper:30 barracuda:23 mahi_mahi:22 blackfin_tuna:15 wahoo:10 red_lionfish:18 soldierfish:18 bigeye:18 flame_angelfish:11 flame_hawkfish:11 firefish_goby:11 scorpionfish:11 stonefish:6 scalloped_hammerhead:2.5 black_marlin:0.8",
-  isle_lantern5: "mahi_mahi:28 wahoo:24 yellowfin_tuna:22 almaco_jack:18 blackfin_tuna:7 sailfish:1 astral_oarfish:0.5 celestial_squid:0.45 lanternfish:18 silver_hatchetfish:18 starry_flounder:18 northern_stargazer:11 starry_moray:11 comet:11 black_dragonfish:6 opah:6 ocean_sunfish:2.5 barreleye:0.8 giant_oarfish:0.8 coelacanth:0.35",
+  skiff_canopy: "piranha:22 peacock_bass:16 discus:13 mangrove_snapper:14 snook:10 juvenile_tarpon:8 ladyfish:6 arowana:7 electric_eel:2.5 tarpon:1 arapaima:0.8 mudskipper:4 archerfish:3.5 four_eyed_fish:3.5 striped_mullet:15 barramundi:7 alligator_gar:1.2",
+  isle_reef0: "sergeant_major:28 florida_pompano:22 bonefish:16 red_snapper:14 blue_tang:18 yellow_tang:18 ocellaris_clownfish:18 stoplight_parrotfish:11 moorish_idol:11 queen_angelfish:11 mandarinfish:6 clarion_angelfish:6 giant_trevally:6 humphead_wrasse:2.5 peppermint_angelfish:0.35 whale_shark:0.8 reef_manta_ray:2.5 reef_squid:16 french_grunt:12 barracuda:8.5",
+  isle_lantern1: "striped_mullet:25 mangrove_snapper:24 snook:23 juvenile_tarpon:17 ladyfish:10 tarpon:1 mudskipper:18 archerfish:11 four_eyed_fish:11 bonnethead_shark:11 mangrove_killifish:6 barramundi:6 lemon_shark:6 alligator_gar:2.5 goliath_grouper:2.5 smalltooth_sawfish:0.8 spotted_seatrout:11 redfish:6 atlantic_croaker:8 sheepshead:6.5",
+  isle_wreck2: "gray_triggerfish:28 sheepshead:24 barracuda:22 cobia:18 almaco_jack:8 french_grunt:18 black_sea_bass:18 atlantic_spadefish:18 porkfish:18 green_moray:11 conger_eel:11 wreckfish:6 sand_tiger_shark:6 warsaw_grouper:2.5 bluntnose_sixgill_shark:0.8 frilled_shark:0.35 red_lionfish:20 gag_grouper:1.9 vermilion_snapper:8",
+  isle_reef3: "tautog:46 capelin:18 pacific_herring:18 arctic_cod:18 pollock:18 shorthorn_sculpin:18 atlantic_cod:11 arctic_char:11 lumpfish:23 atlantic_wolffish:16 atlantic_halibut:14 antarctic_icefish:2.5 antarctic_toothfish:2.5 greenland_shark:0.8 starry_flounder:37",
+  isle_wreck4: "red_snapper:30 barracuda:23 mahi_mahi:22 blackfin_tuna:15 wahoo:10 red_lionfish:18 soldierfish:18 bigeye:18 flame_angelfish:11 flame_hawkfish:11 firefish_goby:11 scorpionfish:11 stonefish:6 scalloped_hammerhead:2.5 black_marlin:0.8 moorish_idol:11 green_moray:11 giant_trevally:5.5 almaco_jack:9.5",
+  isle_lantern5: "mahi_mahi:28 wahoo:24 yellowfin_tuna:22 almaco_jack:18 blackfin_tuna:7 sailfish:1 astral_oarfish:0.5 celestial_squid:0.45 lanternfish:18 silver_hatchetfish:18 starry_flounder:18 northern_stargazer:11 starry_moray:11 comet:11 black_dragonfish:6 opah:6 ocean_sunfish:2.5 barreleye:0.8 giant_oarfish:0.8 coelacanth:0.35 firefly_squid:6 flying_fish:2 viperfish:3 gulper_eel:5",
 };
 const STUDIO_ZONE_POOLS = {
-  skiff_canopy_beach: "piranha:22 peacock_bass:16 discus:13 mangrove_snapper:14 arowana:7 electric_eel:2.5 arapaima:0.8",
-  skiff_canopy_pier: "mangrove_snapper:14 snook:10 juvenile_tarpon:8 ladyfish:6 tarpon:1",
-  isle_reef0_beach: "sergeant_major:28 florida_pompano:22 mangrove_snapper:20 blue_tang:18 yellow_tang:18 ocellaris_clownfish:18 stoplight_parrotfish:11 moorish_idol:11 queen_angelfish:11 mandarinfish:6 clarion_angelfish:6 peppermint_angelfish:0.35",
-  isle_reef0_pier: "sergeant_major:28 florida_pompano:22 bonefish:16 red_snapper:14 giant_trevally:6 humphead_wrasse:2.5 reef_manta_ray:2.5 whale_shark:0.8",
-  isle_lantern1_beach: "striped_mullet:25 mangrove_snapper:24 juvenile_tarpon:17 mudskipper:18 archerfish:11 four_eyed_fish:11 ladyfish:10 mangrove_killifish:6 alligator_gar:2.5 smalltooth_sawfish:0.8",
-  isle_lantern1_pier: "striped_mullet:25 snook:23 juvenile_tarpon:17 ladyfish:10 bonnethead_shark:11 barramundi:6 lemon_shark:6 goliath_grouper:2.5 tarpon:1",
-  isle_wreck2_beach: "gray_triggerfish:28 sheepshead:24 french_grunt:18 porkfish:18 black_sea_bass:18 atlantic_spadefish:18 green_moray:11 conger_eel:11",
-  isle_wreck2_pier: "gray_triggerfish:28 black_sea_bass:18 barracuda:22 cobia:18 conger_eel:11 almaco_jack:8 wreckfish:6 sand_tiger_shark:6 warsaw_grouper:2.5 bluntnose_sixgill_shark:0.8 frilled_shark:0.35",
-  isle_reef3_beach: "tautog:32 black_drum:22 sheepshead:20 capelin:18 pacific_herring:18 arctic_cod:18 shorthorn_sculpin:18 lumpfish:11 arctic_char:11 antarctic_icefish:2.5",
-  isle_reef3_pier: "tautog:32 pollock:18 blue_runner:16 atlantic_cod:11 almaco_jack:10 atlantic_wolffish:6 atlantic_halibut:6 antarctic_toothfish:2.5 greenland_shark:0.8",
-  isle_wreck4_beach: "red_snapper:30 red_lionfish:18 soldierfish:18 bigeye:18 flame_angelfish:11 flame_hawkfish:11 firefish_goby:11 scorpionfish:11 stonefish:6",
-  isle_wreck4_pier: "red_snapper:30 bigeye:18 barracuda:23 mahi_mahi:22 blackfin_tuna:15 wahoo:10 scalloped_hammerhead:2.5 black_marlin:0.8",
-  isle_lantern5_beach: "lanternfish:18 silver_hatchetfish:18 starry_flounder:18 northern_stargazer:11 starry_moray:11 comet:11 black_dragonfish:6 barreleye:0.8 coelacanth:0.35",
-  isle_lantern5_pier: "mahi_mahi:28 wahoo:24 yellowfin_tuna:22 almaco_jack:18 blackfin_tuna:7 opah:6 ocean_sunfish:2.5 sailfish:1 giant_oarfish:0.8 astral_oarfish:0.5 celestial_squid:0.45",
+  skiff_canopy_beach: "piranha:22 peacock_bass:16 discus:13 mangrove_snapper:14 arowana:7 electric_eel:2.5 arapaima:0.8 mudskipper:4 archerfish:3.5 four_eyed_fish:3.5",
+  skiff_canopy_pier: "mangrove_snapper:14 snook:10 juvenile_tarpon:8 ladyfish:6 tarpon:1 piranha:22 peacock_bass:16 striped_mullet:15 barramundi:7 alligator_gar:1.2",
+  isle_reef0_beach: "sergeant_major:28 florida_pompano:22 blue_tang:18 yellow_tang:18 ocellaris_clownfish:18 stoplight_parrotfish:11 moorish_idol:11 queen_angelfish:11 mandarinfish:6 clarion_angelfish:6 peppermint_angelfish:0.35 reef_squid:16",
+  isle_reef0_pier: "sergeant_major:28 florida_pompano:22 bonefish:16 red_snapper:14 giant_trevally:6 humphead_wrasse:2.5 reef_manta_ray:2.5 whale_shark:0.8 french_grunt:12 queen_angelfish:11 barracuda:8.5",
+  isle_lantern1_beach: "striped_mullet:25 mangrove_snapper:24 juvenile_tarpon:17 mudskipper:18 archerfish:11 four_eyed_fish:11 ladyfish:10 mangrove_killifish:6 alligator_gar:2.5 smalltooth_sawfish:0.8 spotted_seatrout:11 redfish:6",
+  isle_lantern1_pier: "striped_mullet:25 snook:23 juvenile_tarpon:17 ladyfish:10 bonnethead_shark:11 barramundi:6 lemon_shark:6 goliath_grouper:2.5 tarpon:1 atlantic_croaker:8 sheepshead:6.5",
+  isle_wreck2_beach: "gray_triggerfish:28 sheepshead:24 french_grunt:18 porkfish:18 black_sea_bass:18 atlantic_spadefish:18 green_moray:11 conger_eel:11 red_lionfish:20 gag_grouper:1.9 warsaw_grouper:0.29",
+  isle_wreck2_pier: "gray_triggerfish:28 black_sea_bass:18 barracuda:22 cobia:18 conger_eel:11 almaco_jack:8 wreckfish:6 sand_tiger_shark:6 warsaw_grouper:2.5 bluntnose_sixgill_shark:0.8 frilled_shark:0.35 vermilion_snapper:8",
+  isle_reef3_beach: "tautog:46 capelin:18 pacific_herring:18 arctic_cod:18 shorthorn_sculpin:18 lumpfish:23 arctic_char:11 antarctic_icefish:2.5 pollock:18 starry_flounder:37 atlantic_cod:11 atlantic_wolffish:4.5",
+  isle_reef3_pier: "tautog:46 pollock:18 atlantic_cod:11 atlantic_wolffish:16 atlantic_halibut:14 antarctic_toothfish:2.5 greenland_shark:0.8 capelin:5.5 pacific_herring:5.5 arctic_char:11",
+  isle_wreck4_beach: "red_snapper:30 red_lionfish:18 soldierfish:18 bigeye:18 flame_angelfish:11 flame_hawkfish:11 firefish_goby:11 scorpionfish:11 stonefish:6 moorish_idol:11 green_moray:11",
+  isle_wreck4_pier: "red_snapper:30 bigeye:18 barracuda:23 mahi_mahi:22 blackfin_tuna:15 wahoo:10 scalloped_hammerhead:2.5 black_marlin:0.8 soldierfish:18 giant_trevally:5.5 almaco_jack:9.5",
+  isle_lantern5_beach: "lanternfish:18 silver_hatchetfish:18 starry_flounder:18 northern_stargazer:11 starry_moray:11 comet:11 black_dragonfish:6 barreleye:0.8 coelacanth:0.35 firefly_squid:6 viperfish:3",
+  isle_lantern5_pier: "mahi_mahi:28 wahoo:30 yellowfin_tuna:30 almaco_jack:18 blackfin_tuna:7 opah:6 ocean_sunfish:2.5 sailfish:1 giant_oarfish:0.8 astral_oarfish:0.5 celestial_squid:0.45 lanternfish:7 flying_fish:7 gulper_eel:5",
 };
 // id|name|rarity|FightTier|MinWeightLb|MaxWeightLb|BaseCoins|BaseXP
 const STUDIO_ISLAND_FISH = `
@@ -605,7 +613,7 @@ frilled_shark|Frilled Shark|Mythic|9|8|30|1065|412
   return { id, name, rarity, tier: +tier, minLb: +minLb, maxLb: +maxLb, coins: +coins, xp: +xp };
 });
 
-test("fish-models.json lists all 69 island fish with their Studio stats and keeps the older catalog", () => {
+test("fish-models.json lists all 69 island fish with their Studio stats, and all 147 fish match the value list", () => {
   const fm = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
   assert.equal(STUDIO_ISLAND_FISH.length, 69);
   for (const want of STUDIO_ISLAND_FISH) {
@@ -618,11 +626,14 @@ test("fish-models.json lists all 69 island fish with their Studio stats and keep
     [fm.species.whale_shark, fm.species.blue_tang, fm.species.coelacanth].map(({ name, rarity, minLb, maxLb, coins, xp, tier }) => [name, rarity, minLb, maxLb, coins, xp, tier]),
     [["Whale Shark", "Legendary", 2000, 8000, 1325, 496, 7], ["Blue Tang", "Common", 0.3, 1.4, 16, 12, 1], ["Coelacanth", "Mythic", 60, 200, 1265, 477, 9]]
   );
-  assert.equal(Object.keys(fm.species).length, 57 + 69);
-  const older = Object.keys(fm.species).filter((id) => !STUDIO_ISLAND_FISH.some((s) => s.id === id)).sort();
-  assert.equal(older.length, 57);
-  const hash = (v) => crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex");
-  assert.equal(hash(older.map((id) => fm.species[id])), "2a9c402ea53fbb5b5939847dd231fb49c230806f57d017afdce2ca2c0c361730", "The older 57 species are unchanged");
+  const fc = defaults.FishConfig;
+  const listed = Object.keys(fc).filter((k) => /^Species\.[^.]+\.BaseCoins$/.test(k)).map((k) => k.split(".")[1]).sort();
+  assert.equal(listed.length, 147);
+  assert.deepEqual(Object.keys(fm.species).sort(), listed);
+  for (const id of listed) {
+    const { rarity, minLb, maxLb, coins, xp, tier } = fm.species[id], at = (k) => fc["Species." + id + "." + k];
+    assert.deepEqual([rarity, minLb, maxLb, coins, xp, tier], ["Rarity", "MinWeightLb", "MaxWeightLb", "BaseCoins", "BaseXP", "FightTier"].map(at), id);
+  }
   assert.match(htmlSource, /fishLibrary\.loadCatalog/);
 });
 
@@ -646,11 +657,18 @@ test("Zones offers every island Beach & Dock and Pier zone with its rebirth, lev
   const groups = loadZoneGroups();
   const labels = Object.fromEntries(groups.flatMap(([, zones]) => zones));
   for (const id of ISLAND_ZONE_IDS) for (const suffix of ["_beach", "_pier"]) assert.ok(labels[id + suffix], "Zones is missing " + id + suffix);
-  assert.equal(labels.isle_reef0_beach, "Coral Cay Beach & Dock (Rebirth 1 · Lv 1+ · fish Lv 17–20)");
-  assert.equal(labels.isle_reef0_pier, "Coral Cay Pier (Rebirth 1 · Lv 11+ · fish Lv 17–20)");
-  assert.equal(labels.isle_lantern5_pier, "Celestial Isle Pier (Rebirth 6 · Lv 11+ · fish Lv 95–100)");
-  assert.equal(labels.skiff_canopy_beach, "Rainforest Island Beach & Dock (Lv 11+ · fish Lv 10–13)");
-  assert.equal(labels.skiff_canopy_pier, "Rainforest Island Pier (Lv 21+ · fish Lv 10–13)");
+  assert.equal(labels.isle_reef0_beach, "Coral Cay Beach & Dock (Rebirth 1 · Lv 17–20)");
+  assert.equal(labels.isle_reef0_pier, "Coral Cay Pier (Rebirth 1 · Lv 17–20)");
+  assert.equal(labels.isle_lantern5_pier, "Celestial Isle Pier (Rebirth 6 · Lv 95–100)");
+  assert.equal(labels.skiff_canopy_beach, "Rainforest Island Beach & Dock (Lv 10–13)");
+  assert.equal(labels.skiff_canopy_pier, "Rainforest Island Pier (Lv 10–13)");
+  // Every printed level range is the one in Area levels.
+  for (const [id, label] of Object.entries(labels)) {
+    const range = label.match(/Lv (\d+)–(\d+)\)/), area = id.replace(/_(beach|pier)$/, (m) => (/^(isle_|skiff_canopy)/.test(id) ? "" : m));
+    if (range) assert.deepEqual([Number(range[1]), Number(range[2])], [defaults.AreaLevels["Areas." + area + ".Low"], defaults.AreaLevels["Areas." + area + ".High"]], id);
+    const from = label.match(/Lv (\d+)\+/);
+    if (from) assert.equal(Number(from[1]), defaults.AreaLevels["Areas." + area + ".Entry"], id);
+  }
   const names = groups.map(([name]) => name);
   assert.deepEqual(names, [
     "Blox Island · Pier", "Blox Island · Beach & Docks", "Rainforest Island", "Coral Cay (Rebirth 1)", "Mangrove Marsh (Rebirth 2)",
@@ -703,12 +721,12 @@ test("defaults.json carries the island zone pools, fish levels, zone settings an
     assert.equal(fc[`Species.${s.id}.MaxWeightLb`], s.maxLb, s.id);
   }
   const iz = defaults.IslandZonesConfig;
-  assert.equal(iz.PierLevelBonus, 10);
+  assert.equal(iz.PierLevelBonus, undefined, "the Pier no longer needs extra levels");
   assert.equal(iz.BeachFishCap, 16);
   assert.equal(iz.PierFishCap, 12);
   assert.equal(iz["Islands[2].Pier[1][4]"], 743);
-  assert.equal(Object.keys(iz).length, 3 + 7 * 8);
-  assert.equal(defaults.SkiffConfig["Routes.skiff_canopy.Zone.RequiredFishingLevel"], 11);
+  assert.equal(Object.keys(iz).length, 2 + 7 * 8);
+  assert.equal(defaults.SkiffConfig["Routes.skiff_canopy.Zone.RequiredFishingLevel"], 10);
   assert.equal(defaults.SkiffConfig["Routes.isle_reef0.Zone.RequiredRebirths"], 1);
   // Older values stay as they were.
   assert.equal(fc["SectionSpawnWeights.hut_dock[4].Weight"], 13);
@@ -722,10 +740,9 @@ test("Game values names the island zones and their settings in plain words", () 
   const slot = describe("FishConfig", "SectionSpawnWeights.isle_reef0_pier[8].Weight");
   assert.equal(slot.group, "Spawn weights › Coral Cay Pier");
   assert.equal(slot.name, "Slot 8 · Whale shark · Weight");
-  assert.equal(describe("FishConfig", "SectionSpawnWeights.isle_reef0[17].Weight").name, "Slot 17 · Whale shark · Weight");
+  assert.equal(describe("FishConfig", "SectionSpawnWeights.isle_reef0[16].Weight").name, "Slot 16 · Whale shark · Weight");
   assert.doesNotMatch(JSON.stringify(describe("FishConfig", "LevelBands.isle_reef0_pier[1]")), /Isle Reef0/);
   assert.equal(sectionName("IslandZonesConfig"), "Island fishing zones");
-  assert.equal(describe("IslandZonesConfig", "PierLevelBonus").help.unit, "levels");
   const box = describe("IslandZonesConfig", "Islands[2].Pier[1][4]");
   assert.equal(box.group, "Coral Cay · Pier area");
   assert.equal(box.name, "Max Z");
@@ -733,7 +750,7 @@ test("Game values names the island zones and their settings in plain words", () 
   assert.equal(describe("IslandZonesConfig", "Islands[1].Beach[1][1]").group, "Rainforest Island · Beach & Dock area");
 });
 
-test("all 69 island fish and 59 other templates have Studio previews", () => {
+test("all 69 island fish and 80 other templates have Studio previews", () => {
   const fm = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "fish-models.json"), "utf8"));
   const islandIds = new Set(STUDIO_ISLAND_FISH.map((s) => s.id));
   for (const id of islandIds) {
@@ -743,16 +760,15 @@ test("all 69 island fish and 59 other templates have Studio previews", () => {
       assert.ok(part.frame.length === 12 && part.frame.every(Number.isFinite));
       assert.ok(part.size.every(x=>x>0));
       assert.match(part.color, /^[0-9a-f]{6}$/);
-      if (id === "barreleye") assert.equal(part.shape, "MeshPart");
-      else assert.ok(["Part","WedgePart"].includes(part.shape));
+      assert.ok(["Part","WedgePart"].includes(part.shape));
     }
   }
-  assert.equal(Object.keys(fm.models).length, 128);
-  // Studio's visible parts (every BasePart except the invisible Body) in draft v776.
-  assert.equal(fm.models.whale_shark.length, 168);
-  assert.equal(fm.models.blue_tang.length, 91);
-  assert.equal(fm.models.bonnethead_shark.length, 190);
-  assert.equal(Object.keys(fm.models).filter(id=>!islandIds.has(id)).length,59);
+  assert.equal(Object.keys(fm.models).length, 149);
+  // Studio's visible parts (every BasePart except the invisible Body) in draft 1287.
+  assert.equal(fm.models.whale_shark.length, 190);
+  assert.equal(fm.models.blue_tang.length, 122);
+  assert.equal(fm.models.bonnethead_shark.length, 188);
+  assert.equal(Object.keys(fm.models).filter(id=>!islandIds.has(id)).length,80);
 });
 
 // ---------- 2026-12-17 to-do list ----------
@@ -817,4 +833,32 @@ test("each fish's settings group knows which fish it is, and its rarity row is l
   const sp = describe("FishConfig", "Species.pinfish.Rarity");
   assert.equal(sp.name, "Rarity");
   assert.match(sp.help.text, /Fight Tier/);
+});
+
+// ---------- 2026-12-26 dynamic fish scaling and the systems added since December 17 (Studio draft 1287) ----------
+
+test("the new game systems have readable names, a place in the menu and their own help", () => {
+  const ui = loadIndexHelpers();
+  const names = { AreaLevels: "Area levels", FishScalingConfig: "Fish scaling", FishingEventsConfig: "Bounties, frenzies & streaks", BossConfig: "Island bosses",
+    DiveConfig: "Spearfishing", IslandKeepersConfig: "Island keepers", IslandSkippersConfig: "Island skippers", PierGymConfig: "Training decks" };
+  for (const [mod, name] of Object.entries(names)) {
+    assert.ok(Object.keys(defaults[mod]).length > 0, mod);
+    assert.equal(ui.sectionName(mod), name);
+  }
+  const listed = new Set(ui.families.flatMap(([, mods]) => [...mods]));
+  for (const mod of Object.keys(defaults)) if (Object.keys(defaults[mod]).length) assert.ok(listed.has(mod), mod + " has no menu group");
+  for (const mod of listed) assert.ok(defaults[mod] || mod === "EmoteConfig", mod + " is not in the game");
+  for (const mod of Object.keys(defaults)) for (const p of Object.keys(defaults[mod])) assert.notEqual(ui.describe(mod, p).help.text, FALLBACK_HELP, mod + " " + p);
+});
+
+test("shared field names get the meaning of their own system", () => {
+  const { describe } = loadIndexHelpers();
+  const help = (mod, p) => describe(mod, p).help;
+  assert.match(help("FishScalingConfig", "Pay.CoinShare").text, /coins/);
+  assert.match(help("SharkConfig", "RewardBand.Min").text, /next goal/);
+  assert.equal(help("DiveConfig", "Pool[1][2]").unit, "weight");
+  assert.doesNotMatch(help("FishingConfig", "TierIIPotions.LuckPotion2.Duration").text, /cast animation/);
+  assert.equal(describe("DiveConfig", "Pool[20][2]").group, "Reef fish › Goblin shark");
+  assert.equal(describe("AreaLevels", "Areas.isle_reef0.Low").group, "Coral Cay");
+  assert.equal(describe("FishConfig", "PersonalWaters.ocean_deep.Bounty[3]").name, "Pay multiplier · Rebirth 3");
 });

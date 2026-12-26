@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const catalog=JSON.parse(fs.readFileSync('docs/fish-models.json'));
-test('both views load the same 128 Studio models without overrides',()=>{
-  assert.equal(Object.keys(catalog.models).length,128);
+test('both views load the same 149 Studio models without overrides',()=>{
+  assert.equal(Object.keys(catalog.models).length,149);
   assert.ok(!catalog.previewMeshes);
   for(const path of ['docs/index.html','docs/fish-viewer/index.html']){
     const page=fs.readFileSync(path,'utf8');
@@ -22,9 +22,9 @@ test('every Studio template produces finite, complete triangles with colors',()=
     assert.ok(colors.length && colors.every(c=>/^[0-9a-f]{6}$/.test(c)),id);
     total += parts.length;
   }
-  assert.equal(total,12943);
-  assert.equal(catalog.models.astral_oarfish.filter(p=>p.mesh).length,21);
-  assert.equal(triangles(catalog.models.atlantic_spadefish).colors.length,996);
+  assert.equal(total,18891);
+  assert.ok(Object.values(catalog.models).flat().every(p=>!p.mesh)); // every fish is plain parts now
+  assert.equal(triangles(catalog.models.atlantic_spadefish).colors.length,1064);
 });
 
 test('rotated Studio wedges share exact seam vertices with adjacent blocks',()=>{
@@ -41,8 +41,10 @@ test('rotated Studio wedges share exact seam vertices with adjacent blocks',()=>
 });
 test('Barreleye shows two moving eyes under a transparent dome',()=>{
   const parts=catalog.models.barreleye;
-  assert.equal(parts.find(p=>p.name==='Dome')?.opacity,0.3);
+  const dome=parts.filter(p=>p.name==='DomeHead');
+  assert.equal(dome.length,55);
+  assert.ok(dome.every(p=>p.opacity===0.35 && !p.joint));
   assert.equal(parts.filter(p=>p.name?.startsWith('EyeIris') && p.joint).length,2);
-  assert.equal(parts.filter(p=>p.joint).length,20);
-  assert.equal(triangles(parts).colors.length,2596);
+  assert.equal(parts.filter(p=>p.joint).length,42);
+  assert.equal(triangles(parts).colors.length,1680);
 });

@@ -15,7 +15,7 @@ with sync_playwright() as pw:
  p.on('requestfailed',lambda r:print('failed',r.url[:125],r.failure))
  p.goto(url+'fish-viewer/')
  p.locator('#loading').wait_for(state='hidden')
- assert '128 of 128' in p.locator('#count-sub').inner_text()
+ assert '149 of 149' in p.locator('#count-sub').inner_text()
  p.set_default_timeout(6000)
  p.locator('#btn-spin').click()
  for name in ['Barreleye','Atlantic Spadefish','Astral Oarfish','Whale Shark']:
@@ -52,7 +52,7 @@ with sync_playwright() as pw:
    touch.send('Input.dispatchTouchEvent',dict(type=kind,touchPoints=[dict(x=34+i*delta,y=25,id=i+1) for i in [-1,1]] if delta else []))
   p.wait_for_timeout(150)
   assert before!=c.evaluate('c=>c.toDataURL()')
-  print(width,height,'all 128 rendered; rotation, wheel and pinch passed')
+  print(width,height,'all 149 rendered; rotation, wheel and pinch passed')
  assert not errors, errors
  b.close()
 srv.shutdown()
